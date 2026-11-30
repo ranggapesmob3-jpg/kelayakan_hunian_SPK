@@ -1,1205 +1,1313 @@
 """
-SCBD — Sistem Cerdas Berbasis Data
-SPK Kelayakan Hunian · Metode Fuzzy Tsukamoto
+SCBD — Smart Criteria-Based Decision System
+Housing Feasibility Intelligence Platform · Fuzzy Tsukamoto Method
+Enterprise Luxury UI · Built for Production Deployment
 """
+import base64
 import copy
+from pathlib import Path
+
 import altair as alt
 import pandas as pd
 import streamlit as st
 
 from fuzzy_core import (
-    PRESETS, Variabel, buat_rules_otomatis, kategori_dinamis, tsukamoto,
+    PRESETS,
+    Variabel,
+    buat_rules_otomatis,
+    kategori_dinamis,
+    tsukamoto,
 )
 
-# ═══════════════════════════════════════════════════════════════════════
-# PAGE CONFIG
-# ═══════════════════════════════════════════════════════════════════════
+# -----------------------------------------------------------------------------
+# ASSET RESOLVER (LOGO SCBD)
+# -----------------------------------------------------------------------------
+FILE_DIR = Path(__file__).resolve().parent
+LOGO_LOCATIONS = [
+    FILE_DIR / "assets" / "logo.jpg",
+    FILE_DIR.parent / "assets" / "logo.jpg",
+]
+
+LOGO_B64 = None
+LOGO_PATH_STR = None
+for loc in LOGO_LOCATIONS:
+    if loc.exists():
+        try:
+            with open(loc, "rb") as f:
+                LOGO_B64 = base64.b64encode(f.read()).decode("utf-8")
+            LOGO_PATH_STR = str(loc)
+            break
+        except Exception:
+            pass
+
+# -----------------------------------------------------------------------------
+# APPLICATION CONFIGURATION
+# -----------------------------------------------------------------------------
 st.set_page_config(
-    page_title="SCBD · Kelayakan Hunian",
-    page_icon="🏙️",
+    page_title="SCBD App — Housing Feasibility Intelligence",
+    page_icon=LOGO_PATH_STR if LOGO_PATH_STR else "https://img.icons8.com/ios-filled/50/ffffff/apartment.png",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ═══════════════════════════════════════════════════════════════════════
-# DESIGN SYSTEM — satu blok CSS bersih, tidak override komponen native
-# ═══════════════════════════════════════════════════════════════════════
-st.markdown("""
+# -----------------------------------------------------------------------------
+# ENTERPRISE DESIGN SYSTEM (LUXURY TECH SAAS THEME)
+# -----------------------------------------------------------------------------
+st.markdown(
+    """
 <style>
-/* ── Font ── */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"] { font-family:'Inter',sans-serif !important; }
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-/* ── Sembunyikan chrome default Streamlit ── */
-#MainMenu,footer,[data-testid="stToolbar"] { visibility:hidden; }
-.block-container { padding:1.5rem 2.5rem 4rem !important; max-width:1300px; }
-
-/* ── Topbar brand ── */
-.brand-bar {
-    display:flex; align-items:center; justify-content:space-between;
-    padding:.6rem 0 1.2rem; border-bottom:2px solid #e2e8f0;
-    margin-bottom:1.6rem;
-}
-.brand-logo {
-    display:flex; align-items:center; gap:.75rem;
-}
-.brand-box {
-    width:40px; height:40px; border-radius:12px;
-    background:linear-gradient(135deg,#1d4ed8,#4f46e5);
-    display:flex; align-items:center; justify-content:center;
-    font-size:1.2rem; box-shadow:0 4px 12px rgba(29,78,216,.3);
-}
-.brand-name   { font-size:1.3rem; font-weight:800; color:#0f172a; letter-spacing:-.03em; }
-.brand-tagline{ font-size:.72rem; color:#64748b; font-weight:500; margin-top:.05rem; }
-.brand-pill {
-    background:#eff6ff; border:1px solid #bfdbfe;
-    color:#1d4ed8; border-radius:999px;
-    padding:.25rem .9rem; font-size:.72rem; font-weight:700;
-    letter-spacing:.05em; text-transform:uppercase;
+:root {
+    --bg-primary: #07090e;
+    --bg-card: #0f1420;
+    --bg-card-hover: #141c2c;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-focus: rgba(56, 189, 248, 0.35);
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+    --accent-blue: #0284c7;
+    --accent-cyan: #38bdf8;
+    --accent-emerald: #10b981;
 }
 
-/* ── Hero ── */
-.hero {
-    background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#1d4ed8 100%);
-    border-radius:20px; padding:2.2rem 2.6rem 2rem;
-    margin-bottom:2rem; position:relative; overflow:hidden;
-    box-shadow:0 20px 50px rgba(15,23,42,.22);
-}
-.hero::after {
-    content:''; position:absolute; right:-80px; top:-80px;
-    width:320px; height:320px; border-radius:50%;
-    background:radial-gradient(circle,rgba(99,102,241,.3) 0%,transparent 70%);
-    pointer-events:none;
-}
-.hero-eyebrow {
-    display:inline-flex; align-items:center; gap:.35rem;
-    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.2);
-    border-radius:999px; padding:.22rem .85rem;
-    font-size:.7rem; font-weight:700; color:#bfdbfe;
-    letter-spacing:.08em; text-transform:uppercase; margin-bottom:.85rem;
-}
-.hero h1 {
-    font-size:2rem; font-weight:800; color:#fff;
-    line-height:1.2; margin:0 0 .5rem; letter-spacing:-.02em;
-}
-.hero p { font-size:.95rem; color:rgba(255,255,255,.7); margin:0 0 1.5rem; }
-.hero-stats { display:flex; gap:2rem; flex-wrap:wrap; }
-.hs { display:flex; flex-direction:column; }
-.hs-val { font-size:1.6rem; font-weight:800; color:#fff; line-height:1; }
-.hs-lbl { font-size:.68rem; color:rgba(255,255,255,.5); font-weight:600;
-           text-transform:uppercase; letter-spacing:.06em; margin-top:.2rem; }
-
-/* ── Section header ── */
-.sh {
-    font-size:1rem; font-weight:700; color:#0f172a;
-    margin:1.5rem 0 .4rem; padding-bottom:.5rem;
-    border-bottom:2px solid #e2e8f0;
-    display:flex; align-items:center; gap:.45rem;
-}
-.sh-sub { font-size:.82rem; color:#64748b; margin:-.2rem 0 .9rem; }
-
-/* ── KPI cards ── */
-.kpi-row { display:grid; grid-template-columns:repeat(4,1fr); gap:1rem; margin:1rem 0 1.4rem; }
-.kpi {
-    background:#fff; border-radius:16px;
-    border:1px solid #e2e8f0; padding:1.1rem 1.3rem;
-    box-shadow:0 1px 4px rgba(0,0,0,.05);
-    position:relative; overflow:hidden;
-}
-.kpi::before {
-    content:''; position:absolute; top:0; left:0;
-    width:4px; height:100%; border-radius:4px 0 0 4px;
-}
-.kpi-blue::before   { background:#2563eb; }
-.kpi-indigo::before { background:#4f46e5; }
-.kpi-green::before  { background:#16a34a; }
-.kpi-amber::before  { background:#d97706; }
-.kpi-lbl { font-size:.7rem; font-weight:700; color:#94a3b8;
-            text-transform:uppercase; letter-spacing:.07em; margin-bottom:.4rem; }
-.kpi-val { font-size:1.7rem; font-weight:800; color:#0f172a;
-            line-height:1.1; letter-spacing:-.02em; }
-.kpi-sub { font-size:.78rem; color:#64748b; margin-top:.25rem; }
-
-/* ── Result banner ── */
-.result-banner {
-    border-radius:14px; padding:1.2rem 1.6rem;
-    display:flex; align-items:center; justify-content:space-between;
-    color:#fff; margin:1rem 0 1.4rem; flex-wrap:wrap; gap:.8rem;
-    box-shadow:0 8px 24px rgba(0,0,0,.12);
-}
-.rb-left  { display:flex; flex-direction:column; gap:.2rem; }
-.rb-label { font-size:.72rem; font-weight:700; opacity:.7;
-             text-transform:uppercase; letter-spacing:.07em; }
-.rb-name  { font-size:1.1rem; font-weight:800; }
-.rb-score { text-align:right; }
-.rb-num   { font-size:2.6rem; font-weight:900; line-height:1; }
-.rb-unit  { font-size:.8rem; opacity:.65; }
-
-/* ── Badge ── */
-.badge {
-    display:inline-flex; align-items:center; gap:.3rem;
-    padding:.22rem .75rem; border-radius:999px;
-    font-size:.75rem; font-weight:700; color:#fff;
-    letter-spacing:.02em;
-}
-.bg-green  { background:#16a34a; }
-.bg-blue   { background:#2563eb; }
-.bg-amber  { background:#d97706; }
-.bg-red    { background:#dc2626; }
-.bg-slate  { background:#64748b; }
-
-/* ── Step pill ── */
-.step-row { display:flex; gap:.9rem; align-items:flex-start; margin:1rem 0 .5rem; }
-.step-pill {
-    min-width:28px; height:28px; border-radius:50%;
-    background:#1d4ed8; color:#fff; font-weight:800; font-size:.82rem;
-    display:flex; align-items:center; justify-content:center;
-    flex-shrink:0; margin-top:.1rem;
-    box-shadow:0 3px 8px rgba(29,78,216,.35);
-}
-.step-body h4 { margin:0 0 .15rem; font-size:.95rem; font-weight:700; color:#0f172a; }
-.step-body p  { margin:0; font-size:.83rem; color:#64748b; line-height:1.55; }
-
-/* ── Info box ── */
-.infobox {
-    background:#eff6ff; border:1px solid #bfdbfe;
-    border-left:4px solid #2563eb;
-    border-radius:0 10px 10px 0;
-    padding:.85rem 1.1rem; color:#1e3a8a;
-    font-size:.88rem; line-height:1.6; margin:.6rem 0;
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
 }
 
-/* ── Panduan tabel ── */
-.guide-tbl { width:100%; border-collapse:collapse; font-size:.88rem; }
-.guide-tbl th {
-    background:#f8fafc; color:#374151; font-weight:700;
-    padding:.6rem 1rem; text-align:left; border-bottom:2px solid #e2e8f0;
-}
-.guide-tbl td { padding:.55rem 1rem; border-bottom:1px solid #f1f5f9; color:#374151; }
-.guide-tbl tr:last-child td { border-bottom:none; }
-.guide-tbl tr:hover td { background:#f8fafc; }
-.guide-tbl code {
-    background:#ede9fe; color:#5b21b6;
-    padding:.1rem .4rem; border-radius:4px; font-size:.85em;
+#MainMenu, footer, header { visibility: hidden; }
+
+.block-container {
+    padding-top: 1.25rem !important;
+    padding-bottom: 3.5rem !important;
+    max-width: 1380px;
 }
 
-/* ── Sidebar ── */
+/* TOP HEADER / APP BAR */
+.enterprise-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.9rem 1.4rem;
+    background: rgba(15, 20, 32, 0.7);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    margin-bottom: 1.5rem;
+    backdrop-filter: blur(12px);
+}
+.header-brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+.header-logo-frame {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.header-logo-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.brand-text-h1 {
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #ffffff;
+    margin: 0;
+    line-height: 1.1;
+}
+.brand-text-sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    margin: 0;
+    letter-spacing: 0.02em;
+}
+.sys-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.85rem;
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #34d399;
+    text-transform: uppercase;
+}
+.pulse-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+}
+
+/* EXECUTIVE HERO CARDS */
+.executive-hero {
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(15, 20, 32, 0.95) 100%);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    padding: 1.8rem 2rem;
+    margin-bottom: 1.5rem;
+    position: relative;
+    box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.5);
+}
+.hero-tagline {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent-cyan);
+    margin-bottom: 0.4rem;
+}
+.hero-case-title {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.025em;
+    margin: 0 0 0.4rem 0;
+}
+.hero-case-desc {
+    font-size: 0.92rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+    margin: 0 0 1.5rem 0;
+    max-width: 820px;
+}
+.metrics-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 0.85rem;
+}
+.metric-tile {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    transition: border-color 0.2s ease;
+}
+.metric-tile:hover {
+    border-color: rgba(255, 255, 255, 0.15);
+}
+.metric-tile-lbl {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 0.25rem;
+}
+.metric-tile-val {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    line-height: 1;
+}
+
+/* RECOMMENDATION SPOTLIGHT CONTAINER */
+.spotlight-card {
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, rgba(15, 23, 42, 0.6) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 16px;
+    padding: 1.4rem 1.6rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    box-shadow: 0 8px 24px -8px rgba(2, 132, 199, 0.2);
+}
+.spotlight-eyebrow {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 0.2rem;
+}
+.spotlight-prop-name {
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    margin: 0;
+}
+.spotlight-score-box {
+    text-align: right;
+}
+.spotlight-score-num {
+    font-size: 2.5rem;
+    font-weight: 900;
+    color: #38bdf8;
+    line-height: 1;
+    letter-spacing: -0.03em;
+}
+.spotlight-score-lbl {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+    margin-top: 0.2rem;
+    text-transform: uppercase;
+}
+
+/* ELEGANT STATUS PILLS */
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.26rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+.pill-emerald {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #34d399;
+}
+.pill-blue {
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: #38bdf8;
+}
+.pill-amber {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    color: #fbbf24;
+}
+.pill-rose {
+    background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(244, 63, 94, 0.3);
+    color: #fb7185;
+}
+
+/* SECTION ANCHOR TITLE */
+.enterprise-section-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #ffffff;
+    margin: 1.6rem 0 0.35rem 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.enterprise-section-sub {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin: 0 0 1rem 0;
+    line-height: 1.5;
+}
+
+/* WORKFLOW STAGE CALLOUT */
+.workflow-stage-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.025);
+    border-left: 3px solid var(--accent-cyan);
+    border-radius: 0 8px 8px 0;
+    margin: 1.25rem 0 0.85rem 0;
+}
+.stage-counter {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    background: rgba(56, 189, 248, 0.1);
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+}
+.stage-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+/* SIDEBAR RESTYLING */
 section[data-testid="stSidebar"] {
-    background:#0f172a !important;
-    border-right:1px solid rgba(255,255,255,.07);
+    background-color: #080a10 !important;
+    border-right: 1px solid var(--border-subtle) !important;
 }
-section[data-testid="stSidebar"] .block-container { padding:1.5rem 1.1rem !important; }
-section[data-testid="stSidebar"] p,
-section[data-testid="stSidebar"] span,
-section[data-testid="stSidebar"] label,
-section[data-testid="stSidebar"] div { color:#cbd5e1 !important; }
-section[data-testid="stSidebar"] h1,
-section[data-testid="stSidebar"] h2,
-section[data-testid="stSidebar"] h3 { color:#f1f5f9 !important; }
-section[data-testid="stSidebar"] input,
-section[data-testid="stSidebar"] textarea {
-    background:rgba(255,255,255,.07) !important;
-    border:1px solid rgba(255,255,255,.12) !important;
-    color:#f1f5f9 !important; border-radius:8px !important;
+section[data-testid="stSidebar"] .stButton button {
+    background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em !important;
+    border-radius: 8px !important;
+    padding: 0.5rem 1rem !important;
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.25) !important;
 }
-section[data-testid="stSidebar"] .stSelectbox > div > div {
-    background:rgba(255,255,255,.07) !important;
-    border:1px solid rgba(255,255,255,.12) !important;
-    border-radius:8px !important;
+section[data-testid="stSidebar"] .stDownloadButton button {
+    background: rgba(255, 255, 255, 0.04) !important;
+    border: 1px solid var(--border-subtle) !important;
+    color: #cbd5e1 !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
 }
-section[data-testid="stSidebar"] hr { border-color:rgba(255,255,255,.1) !important; }
-section[data-testid="stSidebar"] .stButton > button {
-    background:linear-gradient(135deg,#1d4ed8,#4f46e5) !important;
-    color:#fff !important; border:none !important;
-    border-radius:10px !important; font-weight:700 !important;
-    width:100% !important;
-    box-shadow:0 4px 12px rgba(29,78,216,.35) !important;
-}
-section[data-testid="stSidebar"] .stDownloadButton > button {
-    background:rgba(255,255,255,.08) !important;
-    color:#93c5fd !important;
-    border:1px solid rgba(147,197,253,.3) !important;
-    border-radius:10px !important; font-weight:600 !important;
-    width:100% !important;
-}
-section[data-testid="stSidebar"] .stMetric {
-    background:rgba(255,255,255,.05) !important;
-    border-radius:10px; padding:.5rem .7rem !important;
-    border:1px solid rgba(255,255,255,.08) !important;
-}
-section[data-testid="stSidebar"] [data-testid="stMetricValue"] { color:#93c5fd !important; }
-section[data-testid="stSidebar"] [data-testid="stMetricLabel"] { color:#94a3b8 !important; }
 
-/* ── Tabs ── */
+/* TABS OVERRIDE */
 .stTabs [data-baseweb="tab-list"] {
-    gap:.2rem; background:transparent !important;
-    border-bottom:2px solid #e2e8f0 !important;
+    gap: 0.4rem;
+    border-bottom: 1px solid var(--border-subtle) !important;
 }
 .stTabs [data-baseweb="tab"] {
-    border-radius:8px 8px 0 0 !important;
-    padding:.5rem 1.1rem !important;
-    font-weight:600 !important; font-size:.88rem !important;
-    color:#64748b !important; background:transparent !important;
-    border-bottom:2px solid transparent !important;
+    padding: 0.65rem 1.15rem !important;
+    font-size: 0.84rem !important;
+    font-weight: 600 !important;
+    color: var(--text-muted) !important;
+    border-bottom: 2px solid transparent !important;
 }
 .stTabs [aria-selected="true"] {
-    background:#eff6ff !important;
-    color:#1d4ed8 !important;
-    border-bottom:2px solid #1d4ed8 !important;
+    color: #ffffff !important;
+    border-bottom-color: var(--accent-cyan) !important;
+    background: rgba(255, 255, 255, 0.02) !important;
 }
 
-/* ── Primary button ── */
-.stButton > button[kind="primary"] {
-    background:linear-gradient(135deg,#1d4ed8,#4f46e5) !important;
-    color:#fff !important; border:none !important;
-    border-radius:10px !important; font-weight:700 !important;
-    box-shadow:0 4px 14px rgba(29,78,216,.3) !important;
+/* CODE & MATH DISPLAY */
+code, .stCode {
+    font-family: 'JetBrains Mono', monospace !important;
+    font-size: 0.85em !important;
 }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
-# ═══════════════════════════════════════════════════════════════════════
-# KONSTANTA
-# ═══════════════════════════════════════════════════════════════════════
-WARNA = {
-    "Sangat Layak": "#16a34a",
-    "Layak":        "#2563eb",
-    "Kurang Layak": "#d97706",
-    "Tidak Layak":  "#dc2626",
-}
-EMOJI = {
-    "Sangat Layak": "✅",
-    "Layak":        "🔵",
-    "Kurang Layak": "⚠️",
-    "Tidak Layak":  "❌",
-}
-BADGE_CLASS = {
-    "Sangat Layak": "bg-green",
-    "Layak":        "bg-blue",
-    "Kurang Layak": "bg-amber",
-    "Tidak Layak":  "bg-red",
+# -----------------------------------------------------------------------------
+# CONSTANTS & CATEGORY ATTRIBUTES
+# -----------------------------------------------------------------------------
+CATEGORY_METRICS = {
+    "Sangat Layak": {"color": "#10b981", "pill_class": "pill-emerald", "label": "Highly Recommended"},
+    "Layak": {"color": "#38bdf8", "pill_class": "pill-blue", "label": "Qualified"},
+    "Kurang Layak": {"color": "#f59e0b", "pill_class": "pill-amber", "label": "Sub-optimal"},
+    "Tidak Layak": {"color": "#f43f5e", "pill_class": "pill-rose", "label": "Disqualified"},
 }
 
-TEMPLATE_KOSONG = {
-    "judul":     "Studi Kasus Kelayakan Hunian (Kustom)",
-    "deskripsi": "Isi sendiri nama, kriteria, dan data hunian sesuai kebutuhan Anda.",
+TEMPLATE_EMPTY = {
+    "judul": "Analisis Kelayakan Hunian — Studi Kasus Kustom",
+    "deskripsi": "Model analisis multi-kriteria untuk mengevaluasi kelayakan berbagai alternatif tempat tinggal.",
     "inputs": [
-        Variabel("Jarak",      "km",         0.0, 10.0,  ("DEKAT",  "JAUH"),   "menurun"),
-        Variabel("Harga Sewa", "juta/bln",   1.0, 10.0,  ("MURAH",  "MAHAL"),  "menurun"),
-        Variabel("Fasilitas",  "skor 0-100", 0.0, 100.0, ("KURANG", "LENGKAP"),"menaik"),
+        Variabel("Aksesibilitas / Jarak", "km", 0.0, 10.0, ("DEKAT", "JAUH"), "menurun"),
+        Variabel("Biaya Sewa", "juta/bln", 1.0, 15.0, ("MURAH", "MAHAL"), "menurun"),
+        Variabel("Fasilitas & Layanan", "skor 0-100", 0.0, 100.0, ("MINIMAL", "LENGKAP"), "menaik"),
     ],
-    "output": Variabel("Kelayakan", "skor 0-100", 0.0, 100.0, ("RENDAH", "TINGGI"), "menaik"),
+    "output": Variabel("Indeks Kelayakan", "skor 0-100", 0.0, 100.0, ("RENDAH", "TINGGI"), "menaik"),
     "objek": [
-        {"Kode":"OB1","Nama Objek":"Hunian A","Jarak":2.0,"Harga Sewa":3.0,"Fasilitas":70.0},
-        {"Kode":"OB2","Nama Objek":"Hunian B","Jarak":5.0,"Harga Sewa":2.0,"Fasilitas":50.0},
+        {"Kode": "OB-01", "Nama Objek": "Unit Apartemen A", "Aksesibilitas / Jarak": 2.5, "Biaya Sewa": 4.5, "Fasilitas & Layanan": 80.0},
+        {"Kode": "OB-02", "Nama Objek": "Unit Apartemen B", "Aksesibilitas / Jarak": 6.0, "Biaya Sewa": 2.8, "Fasilitas & Layanan": 60.0},
     ],
 }
-SEMUA_TEMPLATE = {"✏️ Kustom (Isi Sendiri)": TEMPLATE_KOSONG, **PRESETS}
+CATALOG_TEMPLATES = {"Custom Scenario (Blank Canvas)": TEMPLATE_EMPTY, **PRESETS}
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# SESSION STATE HELPERS
-# ═══════════════════════════════════════════════════════════════════════
-def muat_preset(nama: str):
-    p  = SEMUA_TEMPLATE[nama]
+# -----------------------------------------------------------------------------
+# CORE LOGIC & STATE PERSISTENCE
+# -----------------------------------------------------------------------------
+def load_scenario(preset_name: str):
+    data = CATALOG_TEMPLATES[preset_name]
     ss = st.session_state
-    ss.preset_aktif    = nama
-    ss.judul           = p["judul"]
-    ss.deskripsi       = p["deskripsi"]
-    ss.inputs          = copy.deepcopy(p["inputs"])
-    ss.output_var      = copy.deepcopy(p["output"])
-    ss.min_baik        = len(p["inputs"]) // 2 + 1
-    ss.rules           = buat_rules_otomatis(ss.inputs, ss.output_var, ss.min_baik)
-    ss.objek_df        = pd.DataFrame(copy.deepcopy(p["objek"]))
-    ss.batas           = {"sangat_layak": 75.0, "layak": 50.0, "kurang_layak": 25.0}
+    ss.preset_key = preset_name
+    ss.scenario_title = data["judul"]
+    ss.scenario_desc = data["deskripsi"]
+    ss.inputs = copy.deepcopy(data["inputs"])
+    ss.output_var = copy.deepcopy(data["output"])
+    ss.min_satisfaction = len(data["inputs"]) // 2 + 1
+    ss.rules = buat_rules_otomatis(ss.inputs, ss.output_var, ss.min_satisfaction)
+    ss.properties_df = pd.DataFrame(copy.deepcopy(data["objek"]))
+    ss.thresholds = {"sangat_layak": 75.0, "layak": 50.0, "kurang_layak": 25.0}
 
 
-def init():
+def initialize_environment():
     if "inputs" not in st.session_state:
-        muat_preset("Apartemen")
+        load_scenario("Apartemen")
 
 
-def bersihkan(df: pd.DataFrame, inputs: list) -> pd.DataFrame:
-    """Pastikan kolom sesuai kriteria aktif, isi default bila ada nilai kosong."""
-    df    = df.copy()
-    kolom = ["Kode", "Nama Objek"] + [v.nama for v in inputs]
-    for col in kolom:
-        if col not in df.columns:
-            if   col == "Kode":       df[col] = [f"OB{i+1}" for i in range(len(df))]
-            elif col == "Nama Objek": df[col] = [f"Objek {i+1}" for i in range(len(df))]
+def sanitize_dataframe(df: pd.DataFrame, inputs: list[Variabel]) -> pd.DataFrame:
+    cleaned = df.copy()
+    expected_cols = ["Kode", "Nama Objek"] + [v.nama for v in inputs]
+    for col in expected_cols:
+        if col not in cleaned.columns:
+            if col == "Kode":
+                cleaned[col] = [f"OB-{i+1:02d}" for i in range(len(cleaned))]
+            elif col == "Nama Objek":
+                cleaned[col] = [f"Property {i+1}" for i in range(len(cleaned))]
             else:
-                v = next(x for x in inputs if x.nama == col)
-                df[col] = round((v.minimum + v.maksimum) / 2, 2)
-    df = df[kolom].copy().reset_index(drop=True)
-    for i in range(len(df)):
-        if pd.isna(df.at[i, "Kode"])       or not str(df.at[i, "Kode"]).strip():
-            df.at[i, "Kode"] = f"OB{i+1}"
-        if pd.isna(df.at[i, "Nama Objek"]) or not str(df.at[i, "Nama Objek"]).strip():
-            df.at[i, "Nama Objek"] = f"Objek {i+1}"
+                var_match = next(v for v in inputs if v.nama == col)
+                cleaned[col] = round((var_match.minimum + var_match.maksimum) / 2, 2)
+
+    cleaned = cleaned[expected_cols].copy().reset_index(drop=True)
+    for i in range(len(cleaned)):
+        if pd.isna(cleaned.at[i, "Kode"]) or not str(cleaned.at[i, "Kode"]).strip():
+            cleaned.at[i, "Kode"] = f"OB-{i+1:02d}"
+        if pd.isna(cleaned.at[i, "Nama Objek"]) or not str(cleaned.at[i, "Nama Objek"]).strip():
+            cleaned.at[i, "Nama Objek"] = f"Property {i+1}"
         for v in inputs:
-            val = df.at[i, v.nama]
-            df.at[i, v.nama] = (
-                round((v.minimum + v.maksimum) / 2, 2) if pd.isna(val) else float(val)
-            )
-    return df
+            current_val = cleaned.at[i, v.nama]
+            if pd.isna(current_val):
+                cleaned.at[i, v.nama] = round((v.minimum + v.maksimum) / 2, 2)
+            else:
+                cleaned.at[i, v.nama] = float(current_val)
+    return cleaned
 
 
-def hitung_semua(df, inputs, out_var, rules, batas):
-    """Hitung skor Tsukamoto semua baris, kembalikan DataFrame peringkat."""
-    rows = []
-    for _, r in df.iterrows():
-        nilai = [float(r[v.nama]) for v in inputs]
-        z     = tsukamoto(inputs, out_var, rules, nilai)["z"]
-        d     = {"Kode": str(r["Kode"]), "Nama Objek": str(r["Nama Objek"])}
-        for v, val in zip(inputs, nilai):
-            d[v.nama] = round(val, 2)
-        d["Skor (z)"] = round(z, 2)
-        d["Kategori"] = kategori_dinamis(z, batas)
-        rows.append(d)
-    if not rows:
-        return pd.DataFrame(columns=["Rank","Kode","Nama Objek","Skor (z)","Kategori"])
-    out = pd.DataFrame(rows).sort_values("Skor (z)", ascending=False).reset_index(drop=True)
-    out.insert(0, "Rank", range(1, len(out) + 1))
-    return out
+def compute_evaluations(df: pd.DataFrame, inputs, output_var, rules, thresholds):
+    eval_rows = []
+    for _, row in df.iterrows():
+        crisp_inputs = [float(row[v.nama]) for v in inputs]
+        res = tsukamoto(inputs, output_var, rules, crisp_inputs)
+        z = res["z"]
+        record = {
+            "Kode": str(row["Kode"]),
+            "Nama Objek": str(row["Nama Objek"]),
+        }
+        for v, val in zip(inputs, crisp_inputs):
+            record[v.nama] = round(val, 2)
+        record["Skor (z)"] = round(z, 2)
+        record["Kategori"] = kategori_dinamis(z, thresholds)
+        eval_rows.append(record)
+
+    if not eval_rows:
+        return pd.DataFrame(columns=["Rank", "Kode", "Nama Objek", "Skor (z)", "Kategori"])
+
+    out_df = pd.DataFrame(eval_rows).sort_values("Skor (z)", ascending=False).reset_index(drop=True)
+    out_df.insert(0, "Rank", range(1, len(out_df) + 1))
+    return out_df
 
 
-def badge(kat: str) -> str:
-    return f'<span class="badge {BADGE_CLASS.get(kat,"bg-slate")}">{EMOJI.get(kat,"")} {kat}</span>'
+def render_pill(category_name: str) -> str:
+    meta = CATEGORY_METRICS.get(category_name, {"color": "#94a3b8", "pill_class": "pill-blue", "label": ""})
+    return f'<span class="status-pill {meta["pill_class"]}">{category_name}</span>'
 
 
-# ═══════════════════════════════════════════════════════════════════════
-# CHART HELPERS
-# ═══════════════════════════════════════════════════════════════════════
-def _kurva_df(var: Variabel, n: int = 251):
-    xs = [var.minimum + i * (var.maksimum - var.minimum) / (n - 1) for i in range(n)]
-    return pd.DataFrame(
-        [{"x": x, "μ": mu, "Himpunan": h}
-         for x in xs for h, mu in var.derajat(x).items()]
-    )
+# -----------------------------------------------------------------------------
+# APP BOOTSTRAP
+# -----------------------------------------------------------------------------
+initialize_environment()
+ss = st.session_state
+ss.properties_df = sanitize_dataframe(ss.properties_df, ss.inputs)
 
+active_inputs = ss.inputs
+active_output = ss.output_var
+active_rules = ss.rules
+active_thresholds = ss.thresholds
 
-def _base_props(title: str, h: int):
-    return dict(
-        height=h,
-        title=alt.TitleParams(title, fontSize=14, fontWeight="bold",
-                               anchor="start", color="#0f172a"),
-    )
+ranking_df = compute_evaluations(ss.properties_df, active_inputs, active_output, active_rules, active_thresholds)
+winner_record = ranking_df.iloc[0] if len(ranking_df) > 0 else None
+mean_score = ranking_df["Skor (z)"].mean() if len(ranking_df) > 0 else 0
+passing_units = int(ranking_df["Kategori"].isin(["Sangat Layak", "Layak"]).sum()) if len(ranking_df) > 0 else 0
 
-
-def chart_input(var: Variabel, x_val: float) -> alt.Chart:
-    df  = _kurva_df(var)
-    xc  = min(max(float(x_val), var.minimum), var.maksimum)
-    pts = pd.DataFrame([{"x": xc, "μ": mu, "H": h}
-                         for h, mu in var.derajat(xc).items()])
-    vl  = pd.DataFrame([{"x": xc}])
-    cs  = alt.Scale(domain=list(var.himpunan), range=["#f97316","#1d4ed8"])
-
-    kurva = (alt.Chart(df).mark_line(strokeWidth=2.5)
-             .encode(x=alt.X("x:Q", title=f"{var.nama}  ({var.satuan})",
-                             scale=alt.Scale(domain=[var.minimum, var.maksimum])),
-                     y=alt.Y("μ:Q", title="Derajat keanggotaan  μ(x)",
-                             scale=alt.Scale(domain=[0, 1.1])),
-                     color=alt.Color("Himpunan:N", scale=cs,
-                                     legend=alt.Legend(title=None, orient="bottom",
-                                                       labelFontSize=12)),
-                     tooltip=["Himpunan:N",
-                              alt.Tooltip("x:Q", format=".2f", title=var.nama),
-                              alt.Tooltip("μ:Q", format=".3f", title="μ")]))
-    garis = (alt.Chart(vl).mark_rule(color="#dc2626", strokeWidth=2, strokeDash=[5,4])
-             .encode(x="x:Q"))
-    titik = (alt.Chart(pts).mark_point(size=130, filled=True,
-                                        stroke="#fff", strokeWidth=2)
-             .encode(x="x:Q", y="μ:Q",
-                     color=alt.Color("H:N", scale=cs, legend=None),
-                     tooltip=["H:N",
-                              alt.Tooltip("x:Q",format=".2f",title="x"),
-                              alt.Tooltip("μ:Q",format=".3f",title="μ")]))
-    return ((kurva + garis + titik)
-            .properties(**_base_props(
-                f"{var.nama}  —  input = {x_val:g} {var.satuan}", 240))
-            .configure_axis(labelFontSize=12, titleFontSize=12)
-            .configure_legend(labelFontSize=12))
-
-
-def chart_output(out_var: Variabel, z: float, batas: dict) -> alt.Chart:
-    df   = _kurva_df(out_var)
-    cs   = alt.Scale(domain=list(out_var.himpunan), range=["#dc2626","#16a34a"])
-    df_z = pd.DataFrame([{"x": z, "label": f"z = {z:.2f}"}])
-    df_th = pd.DataFrame([
-        {"x": batas["layak"],        "k": f"Layak  (≥{batas['layak']:g})"},
-        {"x": batas["sangat_layak"], "k": f"Sangat Layak  (≥{batas['sangat_layak']:g})"},
-    ])
-    kurva  = (alt.Chart(df).mark_line(strokeWidth=2.5)
-              .encode(x=alt.X("x:Q",
-                              title=f"{out_var.nama}  ({out_var.satuan})",
-                              scale=alt.Scale(domain=[out_var.minimum, out_var.maksimum])),
-                      y=alt.Y("μ:Q", title="μ", scale=alt.Scale(domain=[0,1.1])),
-                      color=alt.Color("Himpunan:N", scale=cs,
-                                      legend=alt.Legend(title=None, orient="bottom",
-                                                        labelFontSize=12))))
-    skor   = (alt.Chart(df_z).mark_rule(color="#4f46e5", strokeWidth=2.5)
-              .encode(x="x:Q"))
-    teks   = (alt.Chart(df_z).mark_text(align="left", dx=8, dy=-8, fontSize=14,
-                                         fontWeight="bold", color="#4f46e5")
-              .encode(x="x:Q", y=alt.value(16), text="label:N"))
-    thresh = (alt.Chart(df_th)
-              .mark_rule(color="#94a3b8", strokeWidth=1.4, strokeDash=[4,4])
-              .encode(x="x:Q", tooltip=["k:N"]))
-    return ((kurva + thresh + skor + teks)
-            .properties(**_base_props("Posisi Skor Akhir pada Kurva Output", 270))
-            .configure_axis(labelFontSize=12, titleFontSize=12)
-            .configure_legend(labelFontSize=12))
-
-
-def chart_bar_rank(df_rank, out_var, batas) -> alt.Chart:
-    domain_k = list(WARNA.keys())
-    range_k  = list(WARNA.values())
-    bars = (alt.Chart(df_rank).mark_bar(cornerRadiusTopRight=6, cornerRadiusBottomRight=6)
-            .encode(x=alt.X("Skor (z):Q",
-                            scale=alt.Scale(domain=[out_var.minimum, out_var.maksimum]),
-                            title="Skor Kelayakan  (z)"),
-                    y=alt.Y("Nama Objek:N", sort="-x", title=None,
-                            axis=alt.Axis(labelFontSize=13, labelFontWeight="bold")),
-                    color=alt.Color("Kategori:N",
-                                    scale=alt.Scale(domain=domain_k, range=range_k),
-                                    legend=alt.Legend(title=None, orient="bottom",
-                                                      labelFontSize=12)),
-                    tooltip=["Rank:Q","Kode:N","Nama Objek:N","Skor (z):Q","Kategori:N"]))
-    angka = (alt.Chart(df_rank)
-             .mark_text(align="left", dx=6, fontSize=13, fontWeight="bold", color="#0f172a")
-             .encode(x="Skor (z):Q",
-                     y=alt.Y("Nama Objek:N", sort="-x"),
-                     text=alt.Text("Skor (z):Q", format=".2f")))
-    df_ref = pd.DataFrame([
-        {"x": batas["layak"],        "Batas": f"Layak  ≥{batas['layak']:g}"},
-        {"x": batas["sangat_layak"], "Batas": f"Sangat Layak  ≥{batas['sangat_layak']:g}"},
-    ])
-    refs = (alt.Chart(df_ref)
-            .mark_rule(strokeDash=[5,5], color="#94a3b8", strokeWidth=1.5)
-            .encode(x="x:Q", tooltip=["Batas:N"]))
-    return ((bars + angka + refs)
-            .properties(**_base_props("Peringkat Kelayakan Hunian",
-                                       max(300, 55 * len(df_rank))))
-            .configure_axis(labelFontSize=12, titleFontSize=12)
-            .configure_legend(labelFontSize=12))
-
-
-def chart_profil(df_rank, inputs) -> alt.Chart:
-    rows = []
-    for _, row in df_rank.iterrows():
-        for v in inputs:
-            n = v.naik(float(row[v.nama]))
-            q = (1 - n) * 100 if v.arah_baik == "menurun" else n * 100
-            rows.append({"Objek": row["Nama Objek"], "Kriteria": v.nama,
-                         "Kesesuaian %": round(q, 1),
-                         "Nilai asli": f"{row[v.nama]} {v.satuan}"})
-    df_n = pd.DataFrame(rows)
-    return (alt.Chart(df_n)
-            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
-            .encode(x=alt.X("Kriteria:N", title=None,
-                            axis=alt.Axis(labelAngle=-15, labelFontSize=12)),
-                    y=alt.Y("Kesesuaian %:Q", scale=alt.Scale(domain=[0,100]),
-                            title="Kesesuaian per kriteria  (100 % = terbaik)"),
-                    xOffset="Objek:N",
-                    color=alt.Color("Objek:N",
-                                    legend=alt.Legend(title="Objek", orient="bottom",
-                                                      labelFontSize=12)),
-                    tooltip=["Objek:N","Kriteria:N","Nilai asli:N","Kesesuaian %:Q"])
-            .properties(**_base_props("Profil Kualitas per Kriteria", 310))
-            .configure_axis(labelFontSize=12, titleFontSize=12)
-            .configure_legend(labelFontSize=12))
-
-
-def chart_alpha_zi(df_rv, out_var, mode: str) -> alt.Chart:
-    col_maka = f"MAKA ({out_var.nama})"
-    cs       = alt.Scale(domain=list(out_var.himpunan), range=["#dc2626","#16a34a"])
-    if mode == "alpha":
-        y     = alt.Y("α-predikat:Q", scale=alt.Scale(domain=[0,1]),
-                       title="Kekuatan rule  (α-predikat)")
-        title = "α-predikat tiap Rule"
-        tt    = ["Rule:N","JIKA:N","α-predikat:Q","zᵢ:Q"]
-    else:
-        y     = alt.Y("zᵢ:Q",
-                       scale=alt.Scale(domain=[out_var.minimum, out_var.maksimum]),
-                       title="Nilai tegas zᵢ")
-        title = "Nilai tegas zᵢ tiap Rule"
-        tt    = ["Rule:N","α-predikat:Q","zᵢ:Q","αᵢ·zᵢ:Q"]
-    return (alt.Chart(df_rv)
-            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
-            .encode(x=alt.X("Rule:N", sort=None,
-                            axis=alt.Axis(labelFontSize=11)),
-                    y=y,
-                    color=alt.Color(f"{col_maka}:N", scale=cs,
-                                    legend=alt.Legend(title="Konsekuen", orient="bottom",
-                                                      labelFontSize=12)),
-                    tooltip=tt)
-            .properties(**_base_props(title, 250))
-            .configure_axis(labelFontSize=12, titleFontSize=12)
-            .configure_legend(labelFontSize=12))
-
-
-# ═══════════════════════════════════════════════════════════════════════
-# INIT
-# ═══════════════════════════════════════════════════════════════════════
-init()
-ss          = st.session_state
-ss.objek_df = bersihkan(ss.objek_df, ss.inputs)
-
-inputs  = ss.inputs
-out_var = ss.output_var
-rules   = ss.rules
-batas   = ss.batas
-
-df_rank = hitung_semua(ss.objek_df, inputs, out_var, rules, batas)
-top     = df_rank.iloc[0] if len(df_rank) > 0 else None
-avg_z   = round(df_rank["Skor (z)"].mean(), 2) if len(df_rank) > 0 else 0
-jml_lyk = int(df_rank["Kategori"].isin(["Sangat Layak","Layak"]).sum()) if len(df_rank) > 0 else 0
-
-
-# ═══════════════════════════════════════════════════════════════════════
-# SIDEBAR
-# ═══════════════════════════════════════════════════════════════════════
+# -----------------------------------------------------------------------------
+# SIDEBAR NAVIGATION & CONTROLS
+# -----------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("""
-<div style="display:flex;align-items:center;gap:.7rem;margin-bottom:1.3rem">
-  <div style="width:38px;height:38px;border-radius:11px;
-              background:linear-gradient(135deg,#1d4ed8,#4f46e5);
-              display:flex;align-items:center;justify-content:center;
-              font-size:1.15rem;box-shadow:0 4px 12px rgba(29,78,216,.4)">🏙️</div>
-  <div>
-    <div style="font-size:1.1rem;font-weight:800;color:#f1f5f9;letter-spacing:-.03em">SCBD</div>
-    <div style="font-size:.68rem;color:#3b82f6;font-weight:600;letter-spacing:.06em;text-transform:uppercase">
-      Sistem Cerdas Berbasis Data
-    </div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
+    if LOGO_B64:
+        st.markdown(
+            f"""
+        <div style="display:flex; align-items:center; gap:0.85rem; padding-bottom:1rem; border-bottom:1px solid rgba(255,255,255,0.08); margin-bottom:1.25rem;">
+            <div style="width:42px; height:42px; border-radius:10px; overflow:hidden; border:1px solid rgba(255,255,255,0.15); flex-shrink:0;">
+                <img src="data:image/jpeg;base64,{LOGO_B64}" style="width:100%; height:100%; object-fit:cover;">
+            </div>
+            <div>
+                <div style="font-size:1.15rem; font-weight:800; color:#ffffff; letter-spacing:-0.02em;">SCBD <span style="color:#38bdf8;">app</span></div>
+                <div style="font-size:0.7rem; color:#64748b; font-weight:600; letter-spacing:0.04em;">DECISION INTELLIGENCE</div>
+            </div>
+        </div>
+        """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown("### SCBD app")
+        st.caption("Decision Intelligence System")
 
-    st.markdown("**Template Studi Kasus**")
-    tmpl_keys = list(SEMUA_TEMPLATE.keys())
-    cur_idx   = tmpl_keys.index(ss.preset_aktif) if ss.preset_aktif in tmpl_keys else 0
-    tmpl_sel  = st.selectbox("", tmpl_keys, index=cur_idx, label_visibility="collapsed")
-    if st.button("🔄 Muat Template", use_container_width=True):
-        muat_preset(tmpl_sel)
+    st.markdown("**Studi Kasus / Presets**")
+    catalog_keys = list(CATALOG_TEMPLATES.keys())
+    preset_idx = catalog_keys.index(ss.preset_key) if ss.preset_key in catalog_keys else 0
+    selected_preset = st.selectbox("Template Seleksi", catalog_keys, index=preset_idx, label_visibility="collapsed")
+    if st.button("Terapkan Template", use_container_width=True):
+        load_scenario(selected_preset)
         st.rerun()
 
-    st.divider()
-    st.markdown("**Judul & Deskripsi**")
-    ss.judul     = st.text_input("Judul kasus", value=ss.judul)
-    ss.deskripsi = st.text_area("Deskripsi", value=ss.deskripsi, height=70)
+    st.markdown("---")
+    st.markdown("**Pengaturan Metadata**")
+    ss.scenario_title = st.text_input("Judul Kasus", value=ss.scenario_title)
+    ss.scenario_desc = st.text_area("Deskripsi Analisis", value=ss.scenario_desc, height=65)
 
-    st.divider()
-    st.markdown("**Ringkasan Model**")
-    mc1, mc2, mc3 = st.columns(3)
-    mc1.metric("Kriteria", len(inputs))
-    mc2.metric("Rules",    len(rules))
-    mc3.metric("Objek",    len(ss.objek_df))
+    st.markdown("---")
+    st.markdown("**Status Model Aktif**")
+    sc1, sc2, sc3 = st.columns(3)
+    sc1.metric("Kriteria", len(active_inputs))
+    sc2.metric("Rules", len(active_rules))
+    sc3.metric("Objek", len(ss.properties_df))
 
-    st.divider()
+    st.markdown("---")
+    csv_export_data = ranking_df.to_csv(index=False).encode("utf-8")
     st.download_button(
-        "⬇️ Unduh Hasil (.csv)",
-        data=df_rank.to_csv(index=False).encode("utf-8"),
-        file_name="hasil_scbd.csv", mime="text/csv",
+        "Unduh Hasil Rekomendasi (.csv)",
+        data=csv_export_data,
+        file_name="scbd_housing_feasibility.csv",
+        mime="text/csv",
         use_container_width=True,
     )
+    st.caption("Release: **SCBD Engine Enterprise 2.5**")
 
-    st.divider()
-    st.markdown("""
-<div style="font-size:.75rem;line-height:1.9;color:#64748b">
-🧮 <b style="color:#94a3b8">Metode:</b> Fuzzy Tsukamoto<br>
-📐 <b style="color:#94a3b8">Fungsi:</b> Keanggotaan linear<br>
-🔗 <b style="color:#94a3b8">Operator AND:</b> MIN (Zadeh)<br>
-⚖️ <b style="color:#94a3b8">Defuzzifikasi:</b> Rata-rata terbobot
-</div>
-""", unsafe_allow_html=True)
+# -----------------------------------------------------------------------------
+# ENTERPRISE TOP NAVBAR
+# -----------------------------------------------------------------------------
+logo_render = (
+    f'<div class="header-logo-frame"><img src="data:image/jpeg;base64,{LOGO_B64}"></div>'
+    if LOGO_B64
+    else '<div class="header-logo-frame"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></div>'
+)
 
-
-# ═══════════════════════════════════════════════════════════════════════
-# BRAND BAR + HERO
-# ═══════════════════════════════════════════════════════════════════════
-st.markdown(f"""
-<div class="brand-bar">
-  <div class="brand-logo">
-    <div class="brand-box">🏙️</div>
-    <div>
-      <div class="brand-name">SCBD</div>
-      <div class="brand-tagline">Sistem Cerdas Berbasis Data · SPK Kelayakan Hunian</div>
+st.markdown(
+    f"""
+<div class="enterprise-header">
+    <div class="header-brand-wrap">
+        {logo_render}
+        <div>
+            <h1 class="brand-text-h1">SCBD <span style="color:#38bdf8;">app</span></h1>
+            <p class="brand-text-sub">SISTEM CERDAS BERBASIS DATA • ENTERPRISE HOUSING DECISION SUPPORT</p>
+        </div>
     </div>
-  </div>
-  <div class="brand-pill">Fuzzy Tsukamoto</div>
+    <div class="sys-status-badge">
+        <span class="pulse-indicator"></span>
+        <span>Engine Tsukamoto Active</span>
+    </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
-top_name  = top["Nama Objek"] if top is not None else "-"
-top_score = f"{top['Skor (z)']:.2f}" if top is not None else "-"
-
-st.markdown(f"""
-<div class="hero">
-  <div class="hero-eyebrow">🏙️ &nbsp; Sistem Pendukung Keputusan</div>
-  <h1>{ss.judul}</h1>
-  <p>{ss.deskripsi}</p>
-  <div class="hero-stats">
-    <div class="hs"><div class="hs-val">{len(ss.objek_df)}</div><div class="hs-lbl">Objek Hunian</div></div>
-    <div class="hs"><div class="hs-val">{len(inputs)}</div><div class="hs-lbl">Kriteria</div></div>
-    <div class="hs"><div class="hs-val">{len(rules)}</div><div class="hs-lbl">Basis Aturan</div></div>
-    <div class="hs"><div class="hs-val">{jml_lyk}/{len(df_rank)}</div><div class="hs-lbl">Lolos Kelayakan</div></div>
-    <div class="hs"><div class="hs-val">{top_score}</div><div class="hs-lbl">Skor Terbaik</div></div>
-  </div>
+# -----------------------------------------------------------------------------
+# EXECUTIVE HERO OVERVIEW
+# -----------------------------------------------------------------------------
+st.markdown(
+    f"""
+<div class="executive-hero">
+    <div class="hero-tagline">Project Overview & Intelligence Benchmark</div>
+    <h2 class="hero-case-title">{ss.scenario_title}</h2>
+    <p class="hero-case-desc">{ss.scenario_desc}</p>
+    <div class="metrics-row">
+        <div class="metric-tile">
+            <div class="metric-tile-lbl">Total Alternatif</div>
+            <div class="metric-tile-val">{len(ss.properties_df)} Unit</div>
+        </div>
+        <div class="metric-tile">
+            <div class="metric-tile-lbl">Dimensi Evaluasi</div>
+            <div class="metric-tile-val">{len(active_inputs)} Kriteria</div>
+        </div>
+        <div class="metric-tile">
+            <div class="metric-tile-lbl">Aturan Inferensi</div>
+            <div class="metric-tile-val">{len(active_rules)} Rules</div>
+        </div>
+        <div class="metric-tile">
+            <div class="metric-tile-lbl">Memenuhi Standar</div>
+            <div class="metric-tile-val">{passing_units} Unit</div>
+        </div>
+        <div class="metric-tile">
+            <div class="metric-tile-lbl">Skor Rata-Rata (z)</div>
+            <div class="metric-tile-val">{mean_score:.2f}</div>
+        </div>
+    </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
+# -----------------------------------------------------------------------------
+# ENTERPRISE WORKSPACE TABS
+# -----------------------------------------------------------------------------
+tab_rankings, tab_analytics, tab_config, tab_docs = st.tabs(
+    [
+        "Rekomendasi & Peringkat",
+        "Kalkulasi & Fuzzifikasi",
+        "Konfigurasi Model",
+        "Metodologi & Teori",
+    ]
+)
 
-# ═══════════════════════════════════════════════════════════════════════
-# TABS
-# ═══════════════════════════════════════════════════════════════════════
-tab1, tab2, tab3, tab4 = st.tabs([
-    "📋  Data & Peringkat",
-    "🧮  Perhitungan Detail",
-    "⚙️  Edit Kriteria & Aturan",
-    "📘  Rumus & Panduan",
-])
+# =============================================================================
+# TAB 1: REKOMENDASI & PERINGKAT
+# =============================================================================
+with tab_rankings:
+    # Top Winner Showcase
+    if winner_record is not None:
+        winner_cat = winner_record["Kategori"]
+        pill_html = render_pill(winner_cat)
 
+        st.markdown(
+            f"""
+        <div class="spotlight-card">
+            <div>
+                <div class="spotlight-eyebrow">Rekomendasi Terbaik Berdasarkan Analisis Inferensi</div>
+                <h3 class="spotlight-prop-name">{winner_record['Nama Objek']} <span style="font-size:0.9rem; color:#64748b; font-weight:600;">({winner_record['Kode']})</span></h3>
+                <div style="margin-top:0.4rem; display:flex; align-items:center; gap:0.6rem;">
+                    {pill_html}
+                    <span style="font-size:0.8rem; color:#94a3b8;">Menempati peringkat tertinggi dengan nilai defuzzifikasi terbaik</span>
+                </div>
+            </div>
+            <div class="spotlight-score-box">
+                <div class="spotlight-score-num">{winner_record['Skor (z)']:.2f}</div>
+                <div class="spotlight-score-lbl">Indeks Kelayakan (0 - 100)</div>
+            </div>
+        </div>
+        """,
+            unsafe_allow_html=True,
+        )
 
-# ═══════════════════════════════════════════════════════════════════════
-# TAB 1 — DATA & PERINGKAT
-# ═══════════════════════════════════════════════════════════════════════
-with tab1:
-
-    # ── Tabel input objek ─────────────────────────────────────────────
-    st.markdown('<div class="sh">📝 Daftar Objek Hunian</div>', unsafe_allow_html=True)
+    # Property Data Management Section
+    st.markdown('<div class="enterprise-section-title">Manajemen Data Alternatif Hunian</div>', unsafe_allow_html=True)
     st.markdown(
-        '<p class="sh-sub">'
-        '✏️ Klik sel untuk mengganti <b>Nama Objek</b> (mis. Apartemen A, Kost Pak Budi, Villa Harmoni) '
-        'atau nilai kriteria. &nbsp;➕ baris baru di bawah. '
-        '&nbsp;🗑️ Centang baris → tekan <kbd>Delete</kbd> untuk hapus objek.'
+        '<p class="enterprise-section-sub">'
+        'Ubah nama dan parameter nilai langsung pada sel tabel. '
+        'Gunakan baris kosong paling bawah (+) untuk menambah unit baru, atau centang kotak di sisi kiri dan tekan '
+        'tombol <b>Delete</b> untuk menghapus baris unit.'
         '</p>',
         unsafe_allow_html=True,
     )
 
-    col_cfg = {
-        "Kode":       st.column_config.TextColumn("Kode", width="small", required=True),
-        "Nama Objek": st.column_config.TextColumn("Nama Objek / Hunian", width="large", required=True),
+    # Dedicated Fast Entry Form
+    with st.expander("Entri Unit Hunian Baru (Form Tambah Cepat)", expanded=False):
+        with st.form("form_add_fast_property"):
+            fc1, fc2 = st.columns(2)
+            prop_code = fc1.text_input("Kode Properti", value=f"OB-{len(ss.properties_df)+1:02d}")
+            prop_title = fc2.text_input("Nama Objek / Apartemen", value="Apartemen Baru")
+
+            p_cols = st.columns(len(active_inputs))
+            new_input_payload = {}
+            for col, v in zip(p_cols, active_inputs):
+                avg_val = round((v.minimum + v.maksimum) / 2, 2)
+                new_input_payload[v.nama] = col.number_input(
+                    f"{v.nama} ({v.satuan})",
+                    min_value=float(v.minimum),
+                    max_value=float(v.maksimum),
+                    value=float(avg_val),
+                )
+
+            if st.form_submit_button("Tambahkan ke Database Properti", use_container_width=True):
+                entry = {"Kode": prop_code, "Nama Objek": prop_title, **new_input_payload}
+                ss.properties_df = pd.concat([ss.properties_df, pd.DataFrame([entry])], ignore_index=True)
+                ss.properties_df = sanitize_dataframe(ss.properties_df, active_inputs)
+                st.success(f"Unit '{prop_title}' berhasil ditambahkan ke dalam model.")
+                st.rerun()
+
+    # Column configuration
+    col_setup = {
+        "Kode": st.column_config.TextColumn("Kode", width="small", required=True),
+        "Nama Objek": st.column_config.TextColumn("Nama Objek Hunian", width="medium", required=True),
     }
-    for v in inputs:
-        col_cfg[v.nama] = st.column_config.NumberColumn(
-            f"{v.nama}  ({v.satuan})",
-            min_value=float(v.minimum), max_value=float(v.maksimum), format="%.2f",
-            help=f"Rentang: {v.minimum:g} – {v.maksimum:g} {v.satuan}  |  "
-                 f"Nilai terbaik: sisi «{v.himpunan_baik}»",
+    for v in active_inputs:
+        col_setup[v.nama] = st.column_config.NumberColumn(
+            f"{v.nama} ({v.satuan})",
+            min_value=float(v.minimum),
+            max_value=float(v.maksimum),
+            format="%.2f",
+            help=f"Rentang parameter: {v.minimum:g} – {v.maksimum:g} {v.satuan} | Optimum: {v.himpunan_baik}",
         )
 
-    edited = st.data_editor(
-        ss.objek_df, column_config=col_cfg,
-        num_rows="dynamic",          # ← bisa tambah DAN hapus baris
+    grid_edited = st.data_editor(
+        ss.properties_df,
+        column_config=col_setup,
+        num_rows="dynamic",
         hide_index=True,
         use_container_width=True,
-        key="ed_objek",
+        key="master_property_editor",
     )
-    cleaned = bersihkan(edited, inputs)
-    if not cleaned.equals(ss.objek_df):
-        ss.objek_df = cleaned
+    grid_sanitized = sanitize_dataframe(grid_edited, active_inputs)
+    if not grid_sanitized.equals(ss.properties_df):
+        ss.properties_df = grid_sanitized
         st.rerun()
 
-    if len(df_rank) == 0:
-        st.warning("Belum ada objek. Tambahkan minimal 1 baris di tabel di atas.")
-        st.stop()
+    st.markdown("---")
 
-    # ── KPI Cards ─────────────────────────────────────────────────────
-    warna_top = WARNA.get(top["Kategori"], "#2563eb") if top is not None else "#2563eb"
+    # Visual Analytics Grid
+    col_viz1, col_viz2 = st.columns([1.1, 1.25])
 
-    st.markdown(f"""
-<div class="kpi-row">
-  <div class="kpi kpi-indigo">
-    <div class="kpi-lbl">🥇 Rekomendasi Terbaik</div>
-    <div class="kpi-val">{top["Nama Objek"] if top is not None else "-"}</div>
-    <div class="kpi-sub">Kode: {top["Kode"] if top is not None else "-"}</div>
-  </div>
-  <div class="kpi kpi-blue">
-    <div class="kpi-lbl">📈 Skor Tertinggi (z)</div>
-    <div class="kpi-val">{top["Skor (z)"]:.2f if top is not None else "-"}</div>
-    <div class="kpi-sub">{badge(top["Kategori"]) if top is not None else "-"}</div>
-  </div>
-  <div class="kpi kpi-green">
-    <div class="kpi-lbl">📊 Rata-rata Skor</div>
-    <div class="kpi-val">{avg_z:.2f}</div>
-    <div class="kpi-sub">dari {len(df_rank)} objek dievaluasi</div>
-  </div>
-  <div class="kpi kpi-amber">
-    <div class="kpi-lbl">✅ Lolos Layak / S.Layak</div>
-    <div class="kpi-val">{jml_lyk} / {len(df_rank)}</div>
-    <div class="kpi-sub">Ambang batas ≥ {batas["layak"]:g}</div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
+    with col_viz1:
+        st.markdown('<div class="enterprise-section-title">Peringkat Kelayakan Relatif</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="enterprise-section-sub">Distribusi skor defuzzifikasi Tsukamoto tiap properti.</p>',
+            unsafe_allow_html=True,
+        )
 
-    # ── Tabel peringkat ───────────────────────────────────────────────
-    st.markdown('<div class="sh">🏆 Tabel Peringkat Kelayakan</div>', unsafe_allow_html=True)
+        domain_k = list(CATEGORY_METRICS.keys())
+        range_k = [CATEGORY_METRICS[k]["color"] for k in domain_k]
+
+        chart_ranking = (
+            alt.Chart(ranking_df)
+            .mark_bar(cornerRadiusTopRight=6, cornerRadiusBottomRight=6, height=28)
+            .encode(
+                x=alt.X(
+                    "Skor (z):Q",
+                    scale=alt.Scale(domain=[active_output.minimum, active_output.maksimum]),
+                    title=f"Skor {active_output.nama} (z)",
+                ),
+                y=alt.Y("Nama Objek:N", sort="-x", title=None),
+                color=alt.Color(
+                    "Kategori:N",
+                    scale=alt.Scale(domain=domain_k, range=range_k),
+                    legend=alt.Legend(orient="bottom", title=None),
+                ),
+                tooltip=["Rank:Q", "Kode:N", "Nama Objek:N", "Skor (z):Q", "Kategori:N"],
+            )
+        )
+        chart_score_lbl = (
+            alt.Chart(ranking_df)
+            .mark_text(align="left", dx=6, fontSize=12, fontWeight="bold", color="#ffffff")
+            .encode(x="Skor (z):Q", y=alt.Y("Nama Objek:N", sort="-x"), text=alt.Text("Skor (z):Q", format=".2f"))
+        )
+        st.altair_chart(
+            (chart_ranking + chart_score_lbl).properties(height=max(250, 44 * len(ranking_df))),
+            use_container_width=True,
+        )
+
+    with col_viz2:
+        st.markdown('<div class="enterprise-section-title">Kesesuaian Multi-Dimensi (%)</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="enterprise-section-sub">Analisis perbandingan keunggulan kriteria (100% = nilai optimal).</p>',
+            unsafe_allow_html=True,
+        )
+
+        norm_records = []
+        for _, r_item in ranking_df.iterrows():
+            for v_item in active_inputs:
+                degree_up = v_item.naik(float(r_item[v_item.nama]))
+                quality = (1 - degree_up) * 100 if v_item.arah_baik == "menurun" else degree_up * 100
+                norm_records.append(
+                    {
+                        "Properti": r_item["Nama Objek"],
+                        "Kriteria": v_item.nama,
+                        "Kualitas (%)": round(quality, 1),
+                        "Nilai": f"{r_item[v_item.nama]} {v_item.satuan}",
+                    }
+                )
+        df_norm = pd.DataFrame(norm_records)
+        chart_norm = (
+            alt.Chart(df_norm)
+            .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+            .encode(
+                x=alt.X("Kriteria:N", title=None, axis=alt.Axis(labelAngle=-15)),
+                y=alt.Y("Kualitas (%):Q", scale=alt.Scale(domain=[0, 100]), title="Tingkat Kesesuaian (%)"),
+                xOffset="Properti:N",
+                color=alt.Color("Properti:N", legend=alt.Legend(orient="bottom", title=None)),
+                tooltip=["Properti:N", "Kriteria:N", "Nilai:N", "Kualitas (%):Q"],
+            )
+            .properties(height=max(250, 44 * len(ranking_df)))
+        )
+        st.altair_chart(chart_norm, use_container_width=True)
+
+    # Master Table Display
+    st.markdown('<div class="enterprise-section-title">Ringkasan Tabel Evaluasi</div>', unsafe_allow_html=True)
     st.dataframe(
-        df_rank, hide_index=True, use_container_width=True,
+        ranking_df,
+        hide_index=True,
+        use_container_width=True,
         column_config={
             "Rank": st.column_config.NumberColumn("Rank", width="small"),
             "Skor (z)": st.column_config.ProgressColumn(
-                f"Skor Kelayakan (z)  |  maks {out_var.maksimum:g}",
-                min_value=float(out_var.minimum),
-                max_value=float(out_var.maksimum),
+                "Skor Indeks Kelayakan",
+                min_value=float(active_output.minimum),
+                max_value=float(active_output.maksimum),
                 format="%.2f",
             ),
         },
     )
 
-    # ── Grafik perbandingan ───────────────────────────────────────────
-    st.markdown('<div class="sh">📊 Grafik Perbandingan Skor</div>', unsafe_allow_html=True)
-    st.altair_chart(chart_bar_rank(df_rank, out_var, batas), use_container_width=True)
-
-    # ── Grafik profil ─────────────────────────────────────────────────
-    st.markdown('<div class="sh">🎯 Profil Kualitas per Kriteria</div>', unsafe_allow_html=True)
+# =============================================================================
+# TAB 2: KALKULASI & FUZZIFIKASI
+# =============================================================================
+with tab_analytics:
+    st.markdown('<div class="enterprise-section-title">Audit Perhitungan Matematika Fuzzy Tsukamoto</div>', unsafe_allow_html=True)
     st.markdown(
-        '<p class="sh-sub">100 % = nilai paling menguntungkan pada kriteria tersebut.</p>',
-        unsafe_allow_html=True,
-    )
-    st.altair_chart(chart_profil(df_rank, inputs), use_container_width=True)
-
-
-# ═══════════════════════════════════════════════════════════════════════
-# TAB 2 — PERHITUNGAN DETAIL
-# ═══════════════════════════════════════════════════════════════════════
-with tab2:
-    st.markdown('<div class="sh">🧮 Perhitungan Fuzzy Tsukamoto — Step by Step</div>',
-                unsafe_allow_html=True)
-    st.markdown(
-        '<p class="sh-sub">Pilih objek atau masukkan nilai sendiri untuk melihat '
-        'seluruh proses perhitungan secara transparan.</p>',
+        '<p class="enterprise-section-sub">'
+        'Verifikasi alur perhitungan langkah demi langkah dari nilai crisp, fuzzifikasi, evaluasi rule min, hingga defuzzifikasi.'
+        '</p>',
         unsafe_allow_html=True,
     )
 
-    sumber = st.radio("Sumber data:", ["Pilih dari daftar objek","Simulasi manual (What-If)"],
-                      horizontal=True)
-    nilai_uji, label_obj = [], "Simulasi"
+    calc_mode = st.radio(
+        "Sumber Nilai Uji:",
+        ["Evaluasi Unit Terdaftar", "Simulasi Mandiri (What-If Analysis)"],
+        horizontal=True,
+    )
 
-    if sumber == "Pilih dari daftar objek" and len(ss.objek_df) > 0:
-        nama_list = [f"{r['Kode']}  —  {r['Nama Objek']}" for _, r in ss.objek_df.iterrows()]
-        pilihan   = st.selectbox("Pilih objek:", nama_list)
-        idx_p     = nama_list.index(pilihan)
-        row_p     = ss.objek_df.iloc[idx_p]
-        label_obj = row_p["Nama Objek"]
-        nilai_uji = [float(row_p[v.nama]) for v in inputs]
-        ci = st.columns(len(inputs))
-        for c, v, val in zip(ci, inputs, nilai_uji):
-            c.metric(v.nama, f"{val:g}", help=v.satuan)
+    evaluation_vector = []
+    subject_title = "Simulasi Interaktif"
+
+    if calc_mode == "Evaluasi Unit Terdaftar" and len(ss.properties_df) > 0:
+        property_names = [f"{r['Kode']} — {r['Nama Objek']}" for _, r in ss.properties_df.iterrows()]
+        selected_prop = st.selectbox("Pilih Properti untuk Diaudit:", property_names)
+        sel_idx = property_names.index(selected_prop)
+        chosen_row = ss.properties_df.iloc[sel_idx]
+        subject_title = chosen_row["Nama Objek"]
+        evaluation_vector = [float(chosen_row[v.nama]) for v in active_inputs]
+
+        val_columns = st.columns(len(active_inputs))
+        for col, v, val in zip(val_columns, active_inputs, evaluation_vector):
+            col.metric(v.nama, f"{val:g} {v.satuan}")
     else:
-        st.markdown('<p class="sh-sub">Geser slider → skor diperbarui otomatis.</p>',
-                    unsafe_allow_html=True)
-        sc = st.columns(min(3, max(1, len(inputs))))
-        for i, v in enumerate(inputs):
-            default = round((v.minimum + v.maksimum) / 2, 2)
-            step    = max(round((v.maksimum - v.minimum) / 100, 4), 0.01)
-            val     = sc[i % len(sc)].slider(
-                f"{v.nama}  ({v.satuan})",
-                float(v.minimum), float(v.maksimum), float(default), float(step),
-                key=f"sim_{v.nama}",
+        st.caption("Ubah parameter input untuk mensimulasikan nilai kelayakan secara instan:")
+        sim_cols = st.columns(min(4, max(1, len(active_inputs))))
+        for i, v in enumerate(active_inputs):
+            col = sim_cols[i % len(sim_cols)]
+            median_v = round((v.minimum + v.maksimum) / 2, 2)
+            granularity = max(round((v.maksimum - v.minimum) / 100, 4), 0.01)
+            slider_val = col.slider(
+                f"{v.nama} ({v.satuan})",
+                min_value=float(v.minimum),
+                max_value=float(v.maksimum),
+                value=float(median_v),
+                step=float(granularity),
+                key=f"tsukamoto_sim_{v.nama}",
             )
-            nilai_uji.append(float(val))
+            evaluation_vector.append(float(slider_val))
 
-    # Hitung
-    hasil      = tsukamoto(inputs, out_var, rules, nilai_uji)
-    z_akhir    = hasil["z"]
-    kat_akhir  = kategori_dinamis(z_akhir, batas)
-    warna_k    = WARNA.get(kat_akhir, "#2563eb")
-    emoji_k    = EMOJI.get(kat_akhir, "⚪")
-    sum_alpha  = sum(h["alpha"] for h in hasil["rules"])
-    sum_az     = sum(h["alpha"] * h["z"] for h in hasil["rules"])
+    # Computational Inference
+    audit_res = tsukamoto(active_inputs, active_output, active_rules, evaluation_vector)
+    score_z = audit_res["z"]
+    category_z = kategori_dinamis(score_z, active_thresholds)
+    category_pill = render_pill(category_z)
 
-    # Result banner
-    st.markdown(f"""
-<div class="result-banner" style="background:linear-gradient(135deg,{warna_k}ee,{warna_k}aa)">
-  <div class="rb-left">
-    <div class="rb-label">Hasil Evaluasi  ·  {label_obj}</div>
-    <div class="rb-name">{emoji_k}  {kat_akhir}</div>
-  </div>
-  <div class="rb-score">
-    <div class="rb-num">{z_akhir:.2f}</div>
-    <div class="rb-unit">Skor {out_var.nama}  /  {out_var.maksimum:g}</div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
-
-    st.divider()
-
-    # ── STEP 1: Fuzzifikasi ───────────────────────────────────────────
-    st.markdown("""
-<div class="step-row">
-  <div class="step-pill">1</div>
-  <div class="step-body">
-    <h4>Fuzzifikasi — Nilai Crisp → Derajat Keanggotaan μ</h4>
-    <p>Setiap nilai input diubah ke derajat keanggotaan menggunakan fungsi linear.
-       <b>Menurun:</b> μ = (maks−x)/(maks−min)  ·  <b>Menaik:</b> μ = (x−min)/(maks−min)</p>
-  </div>
-</div>""", unsafe_allow_html=True)
-
-    baris_f = []
-    for var, x_val, d in zip(inputs, nilai_uji, hasil["derajat"]):
-        rentang = var.maksimum - var.minimum
-        xc      = min(max(x_val, var.minimum), var.maksimum)
-        for idx_h, (himp, mu) in enumerate(d.items()):
-            if idx_h == 0:
-                rumus = f"({var.maksimum:g} − {xc:g}) / ({var.maksimum:g} − {var.minimum:g}) = {mu:.4f}"
-            else:
-                rumus = f"({xc:g} − {var.minimum:g}) / ({var.maksimum:g} − {var.minimum:g}) = {mu:.4f}"
-            baris_f.append({
-                "Variabel Input":  f"{var.nama}  (x = {x_val:g} {var.satuan})",
-                "Himpunan":        himp,
-                "Tipe Kurva":      "📉 Menurun" if idx_h == 0 else "📈 Menaik",
-                "Rumus μ(x)":      rumus if rentang > 0 else "0.0000",
-                "Derajat μ":       round(mu, 4),
-            })
-    st.dataframe(pd.DataFrame(baris_f), hide_index=True, use_container_width=True)
-
-    st.markdown("**Grafik Kurva Keanggotaan — satu per variabel:**")
-    for var, x_val in zip(inputs, nilai_uji):
-        st.altair_chart(chart_input(var, x_val), use_container_width=True)
-
-    st.divider()
-
-    # ── STEP 2 & 3: Evaluasi Rule ─────────────────────────────────────
-    col_maka = f"MAKA ({out_var.nama})"
-    st.markdown("""
-<div class="step-row">
-  <div class="step-pill">2</div>
-  <div class="step-body">
-    <h4>Evaluasi Rule & Inferensi — Operator MIN (Zadeh) → nilai tegas zᵢ</h4>
-    <p>α-predikat = MIN dari seluruh μ pada kondisi.
-       Nilai tegas zᵢ dihitung dari kurva output monoton untuk setiap konsekuen.</p>
-  </div>
-</div>""", unsafe_allow_html=True)
-
-    hanya_aktif = st.checkbox("Tampilkan hanya rule yang aktif  (α > 0)", value=False)
-    baris_r = []
-    for h in hasil["rules"]:
-        if hanya_aktif and h["alpha"] <= 0:
-            continue
-        mu_list = [f"{d[k]:.3f}" for d, k in zip(hasil["derajat"], h["kondisi"])]
-        baris_r.append({
-            "Rule":            h["rule"],
-            "JIKA":            " DAN ".join(h["kondisi"]),
-            "μ tiap kondisi":  f"min({', '.join(mu_list)})",
-            "α-predikat":      round(h["alpha"], 4),
-            col_maka:          h["konsekuen"],
-            "zᵢ":              round(h["z"], 2),
-            "αᵢ·zᵢ":           round(h["alpha"] * h["z"], 3),
-        })
-    df_rv = pd.DataFrame(baris_r)
-    st.dataframe(df_rv, hide_index=True, use_container_width=True)
-
-    if len(df_rv) > 0:
-        st.markdown("**Grafik kekuatan rule (α) dan nilai tegas (zᵢ):**")
-        st.altair_chart(chart_alpha_zi(df_rv, out_var, "alpha"), use_container_width=True)
-        st.altair_chart(chart_alpha_zi(df_rv, out_var, "zi"),    use_container_width=True)
-
-    st.divider()
-
-    # ── STEP 3: Defuzzifikasi ─────────────────────────────────────────
-    st.markdown("""
-<div class="step-row">
-  <div class="step-pill">3</div>
-  <div class="step-body">
-    <h4>Defuzzifikasi — Rata-rata Terbobot → Skor Akhir z</h4>
-    <p>Skor akhir adalah rata-rata terbobot semua zᵢ dengan bobot α-predikat.</p>
-  </div>
-</div>""", unsafe_allow_html=True)
-
-    st.latex(
-        r"z = \frac{\sum \alpha_i \cdot z_i}{\sum \alpha_i}"
-        rf" = \frac{{{sum_az:.4f}}}{{{sum_alpha:.4f}}} = {z_akhir:.2f}"
-    )
-    st.markdown(f"""
-<div class="infobox">
-  <b>Σ α = {sum_alpha:.4f}</b>  &nbsp;·&nbsp;  <b>Σ(α·z) = {sum_az:.4f}</b><br>
-  Skor akhir &nbsp;<b>z = {z_akhir:.2f}</b>  &nbsp;→&nbsp;
-  {badge(kat_akhir)}
-</div>
-""", unsafe_allow_html=True)
-
-    st.markdown("**Posisi skor akhir pada kurva output:**")
-    st.altair_chart(chart_output(out_var, z_akhir, batas), use_container_width=True)
-
-
-# ═══════════════════════════════════════════════════════════════════════
-# TAB 3 — EDIT KRITERIA & ATURAN
-# ═══════════════════════════════════════════════════════════════════════
-with tab3:
-
-    # ── 3A: Kriteria Input ────────────────────────────────────────────
-    st.markdown('<div class="sh">📐 Editor Kriteria / Variabel Input</div>', unsafe_allow_html=True)
+    # Summary Audit Banner
     st.markdown(
-        '<p class="sh-sub">Ubah nama, satuan, rentang, label himpunan, dan sisi menguntungkan. '
-        'Tambah baris ➕ untuk kriteria baru. Klik <b>Terapkan</b> setelah selesai.</p>',
+        f"""
+    <div style="background:rgba(255,255,255,0.025); border:1px solid rgba(255,255,255,0.09); border-radius:14px; padding:1.2rem 1.6rem; margin:1rem 0 1.5rem 0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
+        <div>
+            <div style="font-size:0.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">Objek Audit</div>
+            <div style="font-size:1.35rem; font-weight:800; color:#ffffff;">{subject_title}</div>
+            <div style="margin-top:0.35rem;">{category_pill}</div>
+        </div>
+        <div style="text-align:right;">
+            <div style="font-size:2.4rem; font-weight:900; color:#38bdf8; line-height:1;">{score_z:.2f}</div>
+            <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Skor Indeks Kelayakan Akhir</div>
+        </div>
+    </div>
+    """,
         unsafe_allow_html=True,
     )
 
-    with st.expander("ℹ️ Panduan kolom Editor Kriteria"):
-        st.markdown("""
-| Kolom | Penjelasan |
-|---|---|
-| **Nama Kriteria** | Nama variabel, mis. Jarak, Harga Sewa, Fasilitas, Keamanan |
-| **Satuan** | Satuan nilai, mis. km, juta/bln, skor 0-100 |
-| **Min / Maks** | Batas bawah dan atas nilai yang mungkin |
-| **Label Menurun** | Nama himpunan untuk nilai *kecil* → mis. DEKAT, MURAH, KECIL |
-| **Label Menaik** | Nama himpunan untuk nilai *besar* → mis. JAUH, MAHAL, LENGKAP |
-| **Sisi Menguntungkan** | `menurun` = nilai kecil lebih baik · `menaik` = nilai besar lebih baik |
-""")
-
-    df_krit = pd.DataFrame([{
-        "Nama Kriteria":        v.nama,
-        "Satuan":               v.satuan,
-        "Min":                  float(v.minimum),
-        "Maks":                 float(v.maksimum),
-        "Label Menurun":        v.himpunan[0],
-        "Label Menaik":         v.himpunan[1],
-        "Sisi Menguntungkan":   v.arah_baik,
-    } for v in inputs])
-
-    edited_krit = st.data_editor(
-        df_krit, num_rows="dynamic", hide_index=True, use_container_width=True,
-        key="ed_krit",
-        column_config={
-            "Nama Kriteria":        st.column_config.TextColumn("Nama Kriteria", required=True),
-            "Satuan":               st.column_config.TextColumn("Satuan", required=True),
-            "Min":                  st.column_config.NumberColumn("Min", format="%.2f", required=True),
-            "Maks":                 st.column_config.NumberColumn("Maks", format="%.2f", required=True),
-            "Label Menurun":        st.column_config.TextColumn("Label Menurun", required=True,
-                                        help="Nilai kecil = sisi ini. Contoh: DEKAT, MURAH, KECIL"),
-            "Label Menaik":         st.column_config.TextColumn("Label Menaik", required=True,
-                                        help="Nilai besar = sisi ini. Contoh: JAUH, MAHAL, LENGKAP"),
-            "Sisi Menguntungkan":   st.column_config.SelectboxColumn(
-                "Sisi Menguntungkan", options=["menurun", "menaik"], required=True,
-                help="'menurun' = nilai kecil lebih baik (Harga MURAH, Jarak DEKAT). "
-                     "'menaik' = nilai besar lebih baik (Fasilitas LENGKAP)."),
-        },
-    )
-
-    if len(edited_krit) > 5:
-        st.warning(f"⚠️ {len(edited_krit)} kriteria → {2**len(edited_krit)} rule. "
-                   "Disarankan 2–5 kriteria agar lebih mudah dipahami.")
-
-    if st.button("💾 Terapkan Perubahan Kriteria", type="primary"):
-        valid, new_inputs, seen = True, [], set()
-        if len(edited_krit) == 0:
-            st.error("Minimal harus ada 1 kriteria.")
-            valid = False
-        for idx, row in edited_krit.iterrows():
-            nama = str(row["Nama Kriteria"]).strip() if not pd.isna(row["Nama Kriteria"]) else f"K{idx+1}"
-            sat  = str(row["Satuan"]).strip()        if not pd.isna(row["Satuan"])         else "skor"
-            mn   = 0.0   if pd.isna(row["Min"])  else float(row["Min"])
-            mx   = 100.0 if pd.isna(row["Maks"]) else float(row["Maks"])
-            h0   = str(row["Label Menurun"]).strip().upper() if not pd.isna(row["Label Menurun"]) else "RENDAH"
-            h1   = str(row["Label Menaik"]).strip().upper()  if not pd.isna(row["Label Menaik"])  else "TINGGI"
-            arah = row["Sisi Menguntungkan"] if row["Sisi Menguntungkan"] in ("menurun","menaik") else "menurun"
-            if not nama or nama in seen:
-                st.error(f"Nama kriteria '{nama}' kosong atau duplikat."); valid=False; break
-            if mx <= mn:
-                st.error(f"'{nama}': Maks ({mx}) harus lebih besar dari Min ({mn})."); valid=False; break
-            if h0 == h1:
-                st.error(f"'{nama}': Label Menurun dan Menaik tidak boleh sama."); valid=False; break
-            seen.add(nama)
-            new_inputs.append(Variabel(nama, sat, mn, mx, (h0, h1), arah))
-        if valid:
-            old_df    = ss.objek_df.copy()
-            old_names = [v.nama for v in inputs]
-            if len(new_inputs) == len(old_names):
-                rmap = {o: n.nama for o, n in zip(old_names, new_inputs) if o != n.nama}
-                old_df = old_df.rename(columns=rmap)
-            ss.inputs     = new_inputs
-            ss.objek_df   = bersihkan(old_df, new_inputs)
-            ss.min_baik   = max(1, len(new_inputs) // 2 + 1)
-            ss.rules      = buat_rules_otomatis(new_inputs, ss.output_var, ss.min_baik)
-            st.success(f"✅ Berhasil! {len(new_inputs)} kriteria, "
-                       f"{len(ss.rules)} rules dibuat otomatis.")
-            st.rerun()
-
-    st.divider()
-
-    # ── 3B: Output & Kategori ─────────────────────────────────────────
-    st.markdown('<div class="sh">🎯 Variabel Output & Ambang Batas Kategori</div>',
-                unsafe_allow_html=True)
+    # Stage 1: Fuzzifikasi
     st.markdown(
-        '<p class="sh-sub">Ubah nama, satuan, rentang variabel output '
-        'dan ambang batas untuk tiap kategori kelayakan.</p>',
+        """
+    <div class="workflow-stage-bar">
+        <span class="stage-counter">TAHAP 01</span>
+        <span class="stage-title">Fuzzifikasi Nilai Crisp ke Derajat Keanggotaan (μ)</span>
+    </div>
+    """,
         unsafe_allow_html=True,
     )
 
-    with st.form("form_output"):
-        fc1, fc2 = st.columns(2)
-        o_nama = fc1.text_input("Nama variabel output", value=out_var.nama)
-        o_sat  = fc2.text_input("Satuan output",        value=out_var.satuan)
-
-        fc3, fc4 = st.columns(2)
-        o_min = fc3.number_input("Minimum output", value=float(out_var.minimum))
-        o_max = fc4.number_input("Maksimum output", value=float(out_var.maksimum))
-
-        fc5, fc6 = st.columns(2)
-        o_h0 = fc5.text_input("Label himpunan Menurun (nilai kecil)", value=out_var.himpunan[0])
-        o_h1 = fc6.text_input("Label himpunan Menaik  (nilai besar)", value=out_var.himpunan[1])
-
-        st.markdown("**Ambang batas kategori kelayakan:**")
-        fc7, fc8, fc9 = st.columns(3)
-        th_sl = fc7.number_input("🟢 Sangat Layak  (z ≥ ...)", value=float(batas["sangat_layak"]))
-        th_l  = fc8.number_input("🔵 Layak         (z ≥ ...)", value=float(batas["layak"]))
-        th_kl = fc9.number_input("🟡 Kurang Layak  (z ≥ ...)", value=float(batas["kurang_layak"]))
-        st.caption(f"🔴 Tidak Layak = z < {th_kl:g}")
-
-        if st.form_submit_button("💾 Simpan Output & Kategori", use_container_width=True):
-            if o_max <= o_min:
-                st.error("Maksimum harus lebih besar dari Minimum.")
-            elif o_h0.strip().upper() == o_h1.strip().upper():
-                st.error("Label himpunan tidak boleh sama.")
-            elif not (th_sl > th_l > th_kl):
-                st.error("Urutan harus: Sangat Layak > Layak > Kurang Layak.")
-            else:
-                old_h0, old_h1 = out_var.himpunan
-                nh0, nh1       = o_h0.strip().upper(), o_h1.strip().upper()
-                ss.output_var  = Variabel(
-                    o_nama.strip(), o_sat.strip(), float(o_min), float(o_max),
-                    (nh0, nh1), "menaik",
-                )
-                ss.rules = [(kond, nh1 if kons == old_h1 else nh0)
-                             for kond, kons in ss.rules]
-                ss.batas = {
-                    "sangat_layak": float(th_sl),
-                    "layak":        float(th_l),
-                    "kurang_layak": float(th_kl),
+    fuzz_audit_rows = []
+    for var, val, deg in zip(active_inputs, evaluation_vector, audit_res["derajat"]):
+        rng = var.maksimum - var.minimum
+        val_clamped = min(max(val, var.minimum), var.maksimum)
+        for h_idx, (h_name, mu_val) in enumerate(deg.items()):
+            eq_str = (
+                f"({var.maksimum:g} - {val_clamped:g}) / ({var.maksimum:g} - {var.minimum:g}) = {mu_val:.4f}"
+                if h_idx == 0
+                else f"({val_clamped:g} - {var.minimum:g}) / ({var.maksimum:g} - {var.minimum:g}) = {mu_val:.4f}"
+            )
+            fuzz_audit_rows.append(
+                {
+                    "Dimensi Kriteria": f"{var.nama} (x = {val:g} {var.satuan})",
+                    "Himpunan": h_name,
+                    "Tipe Fungsi": "Kurva Linear Menurun" if h_idx == 0 else "Kurva Linear Menaik",
+                    "Persamaan Linear": eq_str if rng > 0 else "0.0000",
+                    "Derajat (μ)": round(mu_val, 4),
                 }
-                st.success("✅ Output & kategori berhasil disimpan!")
-                st.rerun()
+            )
+    st.dataframe(pd.DataFrame(fuzz_audit_rows), hide_index=True, use_container_width=True)
 
-    st.divider()
+    # Linear Membership Curves Grid
+    st.markdown('<div class="enterprise-section-title">Kurva Fungsi Keanggotaan Linear Input</div>', unsafe_allow_html=True)
+    curve_grid = st.columns(min(3, max(1, len(active_inputs))))
+    for i, (var, val) in enumerate(zip(active_inputs, evaluation_vector)):
+        with curve_grid[i % len(curve_grid)]:
+            n_samples = 101
+            sample_xs = [var.minimum + s * (var.maksimum - var.minimum) / (n_samples - 1) for s in range(n_samples)]
+            c_data = []
+            for sx in sample_xs:
+                for h_label, h_mu in var.derajat(sx).items():
+                    c_data.append({"x": sx, "Derajat (μ)": h_mu, "Himpunan": h_label})
+            df_curv = pd.DataFrame(c_data)
 
-    # ── 3C: Basis Aturan ──────────────────────────────────────────────
-    st.markdown(f'<div class="sh">📜 Basis Aturan Fuzzy &nbsp;'
-                f'<span style="font-size:.85rem;color:#2563eb;font-weight:600">'
-                f'({len(rules)} rules)</span></div>', unsafe_allow_html=True)
+            x_c = min(max(float(val), var.minimum), var.maksimum)
+            pt_data = pd.DataFrame([{"x": x_c, "Derajat (μ)": mu, "Himpunan": h} for h, mu in var.derajat(x_c).items()])
+            rule_df = pd.DataFrame([{"x": x_c}])
+
+            color_scale = alt.Scale(domain=list(var.himpunan), range=["#f97316", "#38bdf8"])
+            ch_line = (
+                alt.Chart(df_curv)
+                .mark_line(strokeWidth=2.2)
+                .encode(
+                    x=alt.X("x:Q", title=f"{var.nama} ({var.satuan})"),
+                    y=alt.Y("Derajat (μ):Q", scale=alt.Scale(domain=[0, 1.05])),
+                    color=alt.Color("Himpunan:N", scale=color_scale, legend=alt.Legend(orient="bottom", title=None)),
+                )
+            )
+            ch_rule = alt.Chart(rule_df).mark_rule(color="#ef4444", strokeDash=[4, 4]).encode(x="x:Q")
+            ch_pts = (
+                alt.Chart(pt_data)
+                .mark_point(size=80, filled=True, stroke="#ffffff", strokeWidth=1.5)
+                .encode(x="x:Q", y="Derajat (μ):Q", color=alt.Color("Himpunan:N", scale=color_scale, legend=None))
+            )
+            st.altair_chart(
+                (ch_line + ch_rule + ch_pts).properties(height=210, title=f"{var.nama} (x = {val:g})"),
+                use_container_width=True,
+            )
+
+    # Stage 2: Inferensi Rule
     st.markdown(
-        '<p class="sh-sub">Kolom <b>MAKA</b> bisa diubah manual. '
-        'Gunakan slider + tombol ⚡ untuk generate ulang secara otomatis.</p>',
+        """
+    <div class="workflow-stage-bar">
+        <span class="stage-counter">TAHAP 02</span>
+        <span class="stage-title">Evaluasi Rule (Operator Zadeh AND) & Inferensi Nilai Tegas (zᵢ)</span>
+    </div>
+    """,
         unsafe_allow_html=True,
     )
 
-    gb1, gb2 = st.columns([2.2, 1])
-    mb_ui = gb1.slider(
-        f"Minimal kondisi baik agar output → {out_var.himpunan[1]}",
-        1, max(1, len(inputs)),
-        value=min(ss.get("min_baik", len(inputs) // 2 + 1), max(1, len(inputs))),
-        help="Contoh nilai 2: jika ≥2 dari 3 kondisi berada di sisi menguntungkan → output TINGGI/BAIK.",
-    )
-    if gb2.button("⚡ Generate Ulang", use_container_width=True):
-        ss.min_baik = mb_ui
-        ss.rules    = buat_rules_otomatis(inputs, out_var, mb_ui)
-        st.rerun()
+    filter_active_rules = st.checkbox("Hanya tampilkan aturan aktif (α-predikat > 0)", value=False)
+    rule_audit_records = []
+    for h in audit_res["rules"]:
+        if filter_active_rules and h["alpha"] <= 0:
+            continue
+        cond_mu = [f"{d[k]:.3f}" for d, k in zip(audit_res["derajat"], h["kondisi"])]
+        rule_audit_records.append(
+            {
+                "Rule": h["rule"],
+                "Antecedents (Kondisi)": " DAN ".join(h["kondisi"]),
+                "Derajat Min": f"min({', '.join(cond_mu)})",
+                "α-predikat": round(h["alpha"], 4),
+                f"Konsekuen ({active_output.nama})": h["konsekuen"],
+                "Nilai Tegas zᵢ": round(h["z"], 2),
+                "αᵢ × zᵢ": round(h["alpha"] * h["z"], 3),
+            }
+        )
+    df_audit_rules = pd.DataFrame(rule_audit_records)
+    st.dataframe(df_audit_rules, hide_index=True, use_container_width=True)
 
-    df_re = pd.DataFrame([
-        {"Rule": f"R{i}", "JIKA": " DAN ".join(k), "MAKA": c}
-        for i, (k, c) in enumerate(rules, 1)
-    ])
-    edited_re = st.data_editor(
-        df_re, hide_index=True, use_container_width=True,
-        height=min(400, 44 + 36 * len(rules)),
-        disabled=["Rule", "JIKA"], key="ed_rules",
+    # Stage 3: Defuzzifikasi
+    st.markdown(
+        """
+    <div class="workflow-stage-bar">
+        <span class="stage-counter">TAHAP 03</span>
+        <span class="stage-title">Defuzzifikasi Rata-Rata Terbobot (Weighted Average)</span>
+    </div>
+    """,
+        unsafe_allow_html=True,
+    )
+
+    total_alpha = sum(h["alpha"] for h in audit_res["rules"])
+    total_az = sum(h["alpha"] * h["z"] for h in audit_res["rules"])
+
+    defuz_col1, defuz_col2 = st.columns([1.1, 1.2])
+
+    with defuz_col1:
+        st.markdown("**Formula Matematis Rata-Rata Terbobot:**")
+        st.latex(
+            r"z = \frac{\sum_{i=1}^{n} (\alpha_i \times z_i)}{\sum_{i=1}^{n} \alpha_i}"
+            rf" = \frac{{{total_az:.3f}}}{{{total_alpha:.4f}}} = {score_z:.2f}"
+        )
+        st.info(
+            f"**Kesimpulan Defuzzifikasi:** Akumulasi $\\sum \\alpha_i = {total_alpha:.4f}$ dan "
+            f"$\\sum (\\alpha_i \\times z_i) = {total_az:.3f}$ memetakan nilai kelayakan tegas "
+            f"pada **z = {score_z:.2f}** ({category_z})."
+        )
+
+    with defuz_col2:
+        out_samples = [active_output.minimum + s * (active_output.maksimum - active_output.minimum) / 100 for s in range(101)]
+        out_curve_data = []
+        for ox in out_samples:
+            for oh, omu in active_output.derajat(ox).items():
+                out_curve_data.append({"z": ox, "Derajat (μ)": omu, "Himpunan": oh})
+        df_out_curve = pd.DataFrame(out_curve_data)
+
+        ch_out_line = (
+            alt.Chart(df_out_curve)
+            .mark_line(strokeWidth=2.2)
+            .encode(
+                x=alt.X("z:Q", title=f"Skor {active_output.nama}"),
+                y=alt.Y("Derajat (μ):Q", scale=alt.Scale(domain=[0, 1.05])),
+                color=alt.Color(
+                    "Himpunan:N",
+                    scale=alt.Scale(domain=list(active_output.himpunan), range=["#f43f5e", "#10b981"]),
+                    legend=alt.Legend(orient="bottom", title=None),
+                ),
+            )
+        )
+        z_mark = pd.DataFrame([{"z": score_z, "label": f"z = {score_z:.2f}"}])
+        ch_z_line = alt.Chart(z_mark).mark_rule(color="#38bdf8", strokeWidth=2.5).encode(x="z:Q")
+        ch_z_text = (
+            alt.Chart(z_mark)
+            .mark_text(align="left", dx=6, dy=-6, fontWeight="bold", color="#38bdf8", fontSize=13)
+            .encode(x="z:Q", y=alt.value(20), text="label:N")
+        )
+        st.altair_chart(
+            (ch_out_line + ch_z_line + ch_z_text).properties(height=230, title=f"Posisi Nilai Tegas pada {active_output.nama}"),
+            use_container_width=True,
+        )
+
+# =============================================================================
+# TAB 3: KONFIGURASI MODEL
+# =============================================================================
+with tab_config:
+    st.markdown('<div class="enterprise-section-title">Konfigurasi Dimensi Kriteria Input</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="enterprise-section-sub">'
+        'Ubah parameter kriteria, satuan pengukuran, interval nilai, serta arah sisi menguntungkan. '
+        'Tambah kriteria baru pada baris kosong (+).'
+        '</p>',
+        unsafe_allow_html=True,
+    )
+
+    kriteria_config_df = pd.DataFrame(
+        [
+            {
+                "Nama Kriteria": v.nama,
+                "Satuan": v.satuan,
+                "Minimum": float(v.minimum),
+                "Maksimum": float(v.maksimum),
+                "Label Menurun": v.himpunan[0],
+                "Label Menaik": v.himpunan[1],
+                "Sisi Optimum": v.arah_baik,
+            }
+            for v in active_inputs
+        ]
+    )
+
+    edited_kriteria_matrix = st.data_editor(
+        kriteria_config_df,
+        num_rows="dynamic",
+        hide_index=True,
+        use_container_width=True,
+        key="master_kriteria_editor",
         column_config={
-            "Rule": st.column_config.TextColumn("Rule", width="small"),
-            "JIKA": st.column_config.TextColumn("JIKA (Kondisi)"),
-            "MAKA": st.column_config.SelectboxColumn(
-                f"MAKA — {out_var.nama}",
-                options=list(out_var.himpunan), required=True,
+            "Nama Kriteria": st.column_config.TextColumn("Nama Kriteria", required=True),
+            "Satuan": st.column_config.TextColumn("Satuan Ukur", required=True),
+            "Minimum": st.column_config.NumberColumn("Batas Min", format="%.2f", required=True),
+            "Maksimum": st.column_config.NumberColumn("Batas Max", format="%.2f", required=True),
+            "Label Menurun": st.column_config.TextColumn("Himpunan Menurun", required=True),
+            "Label Menaik": st.column_config.TextColumn("Himpunan Menaik", required=True),
+            "Sisi Optimum": st.column_config.SelectboxColumn(
+                "Sisi Menguntungkan",
+                options=["menurun", "menaik"],
+                required=True,
+                help="'menurun' jika nilai rendah lebih disukai (misal Harga murah, Jarak dekat). 'menaik' jika nilai tinggi lebih disukai (Fasilitas lengkap).",
             ),
         },
     )
-    new_rules = [(rules[i][0], edited_re.iloc[i]["MAKA"]) for i in range(len(rules))]
-    if new_rules != ss.rules:
-        ss.rules = new_rules
-        st.rerun()
 
+    if st.button("Terapkan Konfigurasi Kriteria", type="primary"):
+        is_valid = True
+        fresh_inputs = []
+        registered_names = set()
 
-# ═══════════════════════════════════════════════════════════════════════
-# TAB 4 — RUMUS & PANDUAN
-# ═══════════════════════════════════════════════════════════════════════
-with tab4:
+        if len(edited_kriteria_matrix) == 0:
+            st.error("Model wajib memiliki minimal 1 kriteria input.")
+            is_valid = False
 
-    col_r, col_p = st.columns([1.1, 1])
+        for idx, row in edited_kriteria_matrix.iterrows():
+            name_c = str(row["Nama Kriteria"]).strip() if not pd.isna(row["Nama Kriteria"]) else f"C{idx+1}"
+            unit_c = str(row["Satuan"]).strip() if not pd.isna(row["Satuan"]) else "skor"
+            min_c = 0.0 if pd.isna(row["Minimum"]) else float(row["Minimum"])
+            max_c = 100.0 if pd.isna(row["Maksimum"]) else float(row["Maksimum"])
+            h0_c = str(row["Label Menurun"]).strip().upper() if not pd.isna(row["Label Menurun"]) else "MINIMAL"
+            h1_c = str(row["Label Menaik"]).strip().upper() if not pd.isna(row["Label Menaik"]) else "MAKSIMAL"
+            opt_c = row["Sisi Optimum"] if row["Sisi Optimum"] in ("menurun", "menaik") else "menurun"
 
-    with col_r:
-        st.markdown('<div class="sh">📐 Rumus Metode Fuzzy Tsukamoto</div>',
-                    unsafe_allow_html=True)
-        h0, h1 = out_var.himpunan
+            if not name_c or name_c in registered_names:
+                st.error(f"Nama kriteria '{name_c}' tidak boleh kosong atau terduplikasi.")
+                is_valid = False
+                break
+            if max_c <= min_c:
+                st.error(f"Kriteria '{name_c}': Batas Maksimum ({max_c}) wajib lebih besar dari Minimum ({min_c}).")
+                is_valid = False
+                break
+            if h0_c == h1_c:
+                st.error(f"Kriteria '{name_c}': Label himpunan tidak boleh sama.")
+                is_valid = False
+                break
 
-        st.markdown("#### 1. Fuzzifikasi — Fungsi Keanggotaan Linear")
-        st.markdown(f"**Kurva Menaik** (himpunan `{h1}`):")
-        st.latex(r"\mu_{menaik}(x) = \frac{x - \min}{\max - \min}")
-        st.markdown(f"**Kurva Menurun** (himpunan `{h0}`):")
-        st.latex(r"\mu_{menurun}(x) = 1 - \mu_{menaik}(x) = \frac{\max - x}{\max - \min}")
+            registered_names.add(name_c)
+            fresh_inputs.append(Variabel(name_c, unit_c, min_c, max_c, (h0_c, h1_c), opt_c))
 
-        st.markdown("#### 2. Evaluasi Rule — AND Zadeh (Minimum)")
-        st.latex(r"\alpha_i = \min\!\left(\mu_1,\;\mu_2,\;\dots,\;\mu_n\right)")
+        if is_valid:
+            existing_df = ss.properties_df.copy()
+            old_names = [v.nama for v in active_inputs]
+            if len(fresh_inputs) == len(old_names):
+                rename_map = {on: fn.nama for on, fn in zip(old_names, fresh_inputs) if on != fn.nama}
+                existing_df = existing_df.rename(columns=rename_map)
 
-        st.markdown("#### 3. Inferensi — Nilai Tegas zᵢ")
-        st.markdown(f"Jika konsekuen **Menaik** (`{h1}`):")
-        st.latex(r"z_i = \min_{out} + \alpha_i \cdot (\max_{out} - \min_{out})")
-        st.markdown(f"Jika konsekuen **Menurun** (`{h0}`):")
-        st.latex(r"z_i = \max_{out} - \alpha_i \cdot (\max_{out} - \min_{out})")
+            ss.inputs = fresh_inputs
+            ss.properties_df = sanitize_dataframe(existing_df, fresh_inputs)
+            ss.min_satisfaction = min(len(fresh_inputs), max(1, len(fresh_inputs) // 2 + 1))
+            ss.rules = buat_rules_otomatis(fresh_inputs, ss.output_var, ss.min_satisfaction)
+            st.success("Konfigurasi kriteria diperbarui dan basis aturan disinkronkan.")
+            st.rerun()
 
-        st.markdown("#### 4. Defuzzifikasi — Rata-rata Terbobot")
-        st.latex(r"z = \frac{\displaystyle\sum_{i=1}^{R} \alpha_i \cdot z_i}"
-                 r"{\displaystyle\sum_{i=1}^{R} \alpha_i}")
+    st.markdown("---")
 
-    with col_p:
-        st.markdown('<div class="sh">📋 Variabel & Himpunan Aktif</div>', unsafe_allow_html=True)
-        st.dataframe(pd.DataFrame([{
-            "Variabel":    v.nama,
-            "Tipe":        "Input" if v in inputs else "Output",
-            "Rentang":     f"{v.minimum:g} – {v.maksimum:g} {v.satuan}",
-            "Himpunan ↓":  v.himpunan[0],
-            "Himpunan ↑":  v.himpunan[1],
-            "Sisi Baik":   v.himpunan_baik if v in inputs else out_var.himpunan[1],
-        } for v in inputs + [out_var]]), hide_index=True, use_container_width=True)
+    cfg_c1, cfg_c2 = st.columns(2)
 
-        st.markdown('<div class="sh">📋 Basis Aturan Aktif</div>', unsafe_allow_html=True)
-        st.dataframe(pd.DataFrame([{
-            "Rule": f"R{i}",
-            "JIKA": " DAN ".join(f"{v.nama}={k}" for v, k in zip(inputs, kond)),
-            f"MAKA {out_var.nama}": kons,
-        } for i, (kond, kons) in enumerate(rules, 1)]),
-            hide_index=True, use_container_width=True)
+    with cfg_c1:
+        st.markdown('<div class="enterprise-section-title">Parameter Output & Batas Kategori</div>', unsafe_allow_html=True)
+        with st.form("form_output_configuration"):
+            o_name = st.text_input("Nama Variabel Output", value=active_output.nama)
+            o_unit = st.text_input("Satuan Output", value=active_output.satuan)
+            o_c1, o_c2 = st.columns(2)
+            o_min = o_c1.number_input("Batas Min Output", value=float(active_output.minimum))
+            o_max = o_c2.number_input("Batas Max Output", value=float(active_output.maksimum))
+            oh_c1, oh_c2 = st.columns(2)
+            h0_label = oh_c1.text_input("Label Menurun", value=active_output.himpunan[0])
+            h1_label = oh_c2.text_input("Label Menaik", value=active_output.himpunan[1])
 
-    st.divider()
+            st.markdown("**Threshold Ambang Batas Kategori:**")
+            th_c1, th_c2, th_c3 = st.columns(3)
+            sl_thresh = th_c1.number_input("Sangat Layak ≥", value=float(active_thresholds["sangat_layak"]))
+            l_thresh = th_c2.number_input("Layak ≥", value=float(active_thresholds["layak"]))
+            kl_thresh = th_c3.number_input("Kurang Layak ≥", value=float(active_thresholds["kurang_layak"]))
 
-    # ── Panduan ───────────────────────────────────────────────────────
-    st.markdown('<div class="sh">📖 Panduan Penggunaan</div>', unsafe_allow_html=True)
-    st.markdown("""
-<table class="guide-tbl">
-<tr><th>Saya ingin…</th><th>Caranya</th></tr>
-<tr><td>Ganti nama objek (Apt A, Kost B, Villa C…)</td>
-    <td>Tab <b>Data & Peringkat</b> → klik kolom <code>Nama Objek</code></td></tr>
-<tr><td>Ubah nilai kriteria per objek</td>
-    <td>Tab <b>Data & Peringkat</b> → klik sel angka</td></tr>
-<tr><td>Tambah objek baru</td>
-    <td>Tab <b>Data & Peringkat</b> → klik <b>➕</b> di baris paling bawah tabel</td></tr>
-<tr><td>Hapus objek (mis. Apartemen A)</td>
-    <td>Tab <b>Data & Peringkat</b> → <b>centang checkbox</b> di kiri baris → tekan <kbd>Delete</kbd></td></tr>
-<tr><td>Lihat semua perhitungan langkah demi langkah</td>
-    <td>Tab <b>Perhitungan Detail</b> → pilih objek dari dropdown</td></tr>
-<tr><td>Coba simulasi nilai berbeda (What-If)</td>
-    <td>Tab <b>Perhitungan Detail</b> → pilih <b>Simulasi manual</b></td></tr>
-<tr><td>Tambah kriteria baru (mis. Keamanan, Luas Unit)</td>
-    <td>Tab <b>Edit Kriteria</b> → klik <b>➕</b> di tabel kriteria → <b>Terapkan</b></td></tr>
-<tr><td>Ubah label himpunan (DEKAT/JAUH, MURAH/MAHAL…)</td>
-    <td>Tab <b>Edit Kriteria</b> → kolom <code>Label Menurun / Label Menaik</code></td></tr>
-<tr><td>Ubah ambang batas (Layak ≥ 50 → 60)</td>
-    <td>Tab <b>Edit Kriteria</b> → bagian <b>Output & Kategori</b></td></tr>
-<tr><td>Edit rule fuzzy secara manual</td>
-    <td>Tab <b>Edit Kriteria</b> → kolom <code>MAKA</code> di tabel rules</td></tr>
-<tr><td>Ganti template (Kos / Apartemen / Rumah)</td>
-    <td>Sidebar kiri → <b>Template Studi Kasus</b> → <b>Muat Template</b></td></tr>
-<tr><td>Mulai studi kasus dari nol</td>
-    <td>Sidebar kiri → pilih <code>✏️ Kustom (Isi Sendiri)</code></td></tr>
-<tr><td>Unduh hasil ke CSV / Excel</td>
-    <td>Sidebar kiri → <b>Unduh Hasil (.csv)</b></td></tr>
-</table>
-""", unsafe_allow_html=True)
+            if st.form_submit_button("Simpan Parameter Output", use_container_width=True):
+                if o_max <= o_min:
+                    st.error("Batas maksimum output harus lebih tinggi dari minimum.")
+                elif not (sl_thresh > l_thresh > kl_thresh):
+                    st.error("Threshold harus berurutan: Sangat Layak > Layak > Kurang Layak.")
+                else:
+                    new_h0 = h0_label.strip().upper()
+                    new_h1 = h1_label.strip().upper()
+                    prev_h0, prev_h1 = active_output.himpunan
+
+                    ss.output_var = Variabel(o_name.strip(), o_unit.strip(), float(o_min), float(o_max), (new_h0, new_h1), "menaik")
+                    ss.rules = [(k, new_h1 if c == prev_h1 else new_h0) for k, c in ss.rules]
+                    ss.thresholds = {
+                        "sangat_layak": float(sl_thresh),
+                        "layak": float(l_thresh),
+                        "kurang_layak": float(kl_thresh),
+                    }
+                    st.success("Parameter output dan threshold berhasil disimpan.")
+                    st.rerun()
+
+    with cfg_c2:
+        st.markdown(f'<div class="enterprise-section-title">Basis Aturan Inferensi ({len(active_rules)} Rules)</div>', unsafe_allow_html=True)
+        r_gen_c1, r_gen_c2 = st.columns([1.5, 1])
+        min_good_input = r_gen_c1.slider(
+            f"Kondisi baik minimum untuk {active_output.himpunan[1]}",
+            min_value=1,
+            max_value=max(1, len(active_inputs)),
+            value=min(ss.get("min_satisfaction", len(active_inputs) // 2 + 1), max(1, len(active_inputs))),
+        )
+        if r_gen_c2.button("Generate Otomatis", use_container_width=True):
+            ss.min_satisfaction = min_good_input
+            ss.rules = buat_rules_otomatis(active_inputs, active_output, min_good_input)
+            st.rerun()
+
+        rules_matrix_data = [
+            {"Rule": f"R{i:02d}", "Antecedent (JIKA)": " DAN ".join(k), "Consequent (MAKA)": c}
+            for i, (k, c) in enumerate(active_rules, 1)
+        ]
+        df_rules_editor = st.data_editor(
+            pd.DataFrame(rules_matrix_data),
+            hide_index=True,
+            use_container_width=True,
+            height=320,
+            disabled=["Rule", "Antecedent (JIKA)"],
+            column_config={
+                "Rule": st.column_config.TextColumn("Rule", width="small"),
+                "Consequent (MAKA)": st.column_config.SelectboxColumn(
+                    f"MAKA {active_output.nama}",
+                    options=list(active_output.himpunan),
+                    required=True,
+                ),
+            },
+            key="master_rule_editor",
+        )
+
+        manual_rules_sync = [(active_rules[i][0], df_rules_editor.iloc[i]["Consequent (MAKA)"]) for i in range(len(active_rules))]
+        if manual_rules_sync != ss.rules:
+            ss.rules = manual_rules_sync
+            st.rerun()
+
+# =============================================================================
+# TAB 4: METODOLOGI & TEORI
+# =============================================================================
+with tab_docs:
+    st.markdown('<div class="enterprise-section-title">Dokumentasi Metodologi Fuzzy Tsukamoto</div>', unsafe_allow_html=True)
+    st.markdown(
+        """
+    Algoritma **Fuzzy Tsukamoto** merupakan salah satu model penalaran fuzzy yang paling terukur untuk Sistem Pendukung Keputusan (SPK). 
+    Berbeda dengan metode Mamdani yang menghasilkan himpunan fuzzy pada tahap inferensi, metode Tsukamoto memetakan setiap aturan ke dalam 
+    konsekuen fungsi monoton linear yang langsung menghasilkan nilai tegas (*crisp value* $z_i$).
+    """
+    )
+
+    doc_col1, doc_col2 = st.columns(2)
+
+    with doc_col1:
+        st.markdown(
+            f"""
+        #### 1. Fuzzifikasi Linear
+        Transformasi crisp input $x$ ke derajat keanggotaan $\\mu(x) \\in [0, 1]$:
+        - **Fungsi Menaik:**
+          $$\\mu_{{\\text{{naik}}}}(x) = \\begin{{cases}} 
+          0, & x < a \\\\ 
+          \\frac{{x - a}}{{b - a}}, & a \\le x \\le b \\\\ 
+          1, & x > b 
+          \\end{{cases}}$$
+        - **Fungsi Menurun:**
+          $$\\mu_{{\\text{{turun}}}}(x) = \\begin{{cases}} 
+          1, & x < a \\\\ 
+          \\frac{{b - x}}{{b - a}}, & a \\le x \\le b \\\\ 
+          0, & x > b 
+          \\end{{cases}}$$
+
+        #### 2. Evaluasi Aturan & Operator Zadeh
+        Untuk setiap aturan $R_i$, predikat $\\alpha_i$ ditentukan oleh nilai minimum dari seluruh kondisi:
+        $$\\alpha_i = \\min(\\mu_1(x_1), \\mu_2(x_2), \\dots, \\mu_m(x_m))$$
+        """
+        )
+
+    with doc_col2:
+        st.markdown(
+            f"""
+        #### 3. Inferensi Konsekuen Monoton
+        Tiap aturan $R_i$ menentukan nilai tegas $z_i$ pada himpunan output $[a_{{\\text{{out}}}}, b_{{\\text{{out}}}}]$:
+        - Konsekuen Menaik: $z_i = a_{{\\text{{out}}}} + \\alpha_i \\times (b_{{\\text{{out}}}} - a_{{\\text{{out}}}})$
+        - Konsekuen Menurun: $z_i = b_{{\\text{{out}}}} - \\alpha_i \\times (b_{{\\text{{out}}}} - a_{{\\text{{out}}}})$
+
+        #### 4. Defuzzifikasi Weighted Average
+        Nilai agregat akhir $z$ dihitung dengan rata-rata terbobot terhadap $\\alpha_i$:
+        $$z = \\frac{{\\sum_{{i=1}}^{{n}} \\alpha_i \\cdot z_i}}{{\\sum_{{i=1}}^{{n}} \\alpha_i}}$$
+        
+        #### 5. Pemetaan Threshold Keputusan
+        - **Sangat Layak**: $z \\ge {active_thresholds['sangat_layak']:g}$
+        - **Layak**: ${active_thresholds['layak']:g} \\le z < {active_thresholds['sangat_layak']:g}$
+        - **Kurang Layak**: ${active_thresholds['kurang_layak']:g} \\le z < {active_thresholds['layak']:g}$
+        - **Tidak Layak**: $z < {active_thresholds['kurang_layak']:g}$
+        """
+        )
+
+    st.markdown("---")
+    st.caption("SCBD App · Enterprise Multi-Criteria Decision Support System")
